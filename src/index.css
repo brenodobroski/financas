@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest-950: #0a2016;
+  --color-forest-900: #123524;
+  --color-forest-800: #194731;
+  --color-forest-700: #225c40;
+  --color-sage-50: #f3f7f2;
+  --color-sage-100: #e9efe8;
+  --color-sage-200: #d9e4d7;
+  --color-sage-300: #bfd0bc;
+  --color-sage-500: #6e8d77;
+  --color-lime-accent: #d4f97a;
+  --color-lime-accent-hover: #c5ee64;
+}
+
+@layer base {
+  html {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background-color: #f6f8f6;
+    color: #102418;
+    overflow-x: clip;
+  }
+}
+
+/* Sleek, minimal scrollbars (replaces bulky default Windows scrollbar) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(18, 53, 36, 0.18) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(18, 53, 36, 0.18);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(18, 53, 36, 0.34);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Soft diagonal hatch pattern inspired by the analytics reference */
+.hatch-sage {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #123524,
+    #123524 4px,
+    #356950 4px,
+    #356950 8px
+  );
+}
+
+/* Smooth entrance animations (no vertical overflow / scrollbar flicker) */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes popoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes growWidth {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-scale-in {
+  animation: scaleIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-popover-in {
+  animation: popoverIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 200ms ease-out both;
+}
+
+.animate-grow-bar {
+  transform-origin: left center;
+  animation: growWidth 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

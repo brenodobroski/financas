@@ -1,0 +1,626 @@
+import { FormEvent, useEffect, useState } from 'react'
+import {
+  Archive,
+  Bell,
+  BellOff,
+  Download,
+  LogOut,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Tag as TagIcon,
+  Wallet,
+  Shapes,
+} from 'lucide-react'
+import { Categoria, COLOR_PRESETS, Conta, Lancamento, Tag, TipoLancamento } from '../types/finance'
+import { exportBackupJson, exportLancamentosCsv } from '../utils/export'
+import {
+  getCurrentPushEndpoint,
+  isPushSupported,
+  subscribeWebPush,
+  unsubscribeWebPush,
+} from '../utils/push'
+import { parseCurrencyInput, formatCurrency } from '../utils/format'
+import { CustomSelect } from './ui/CustomSelect'
+
+type SubTab = 'categorias' | 'tags' | 'contas'
+
+interface ConfiguracoesViewProps {
+  contas: Conta[]
+  categorias: Categoria[]
+  tags: Tag[]
+  lancamentos: Lancamento[]
+  isDemoMode: boolean
+  userEmail?: string | null
+  onSaveConta: (input: { id?: string; nome: string; saldo_inicial: number; cor?: string | null }) => Promise<void>
+  onToggleContaAtiva: (id: string, ativa: boolean) => Promise<void>
+  onSaveCategoria: (input: { id?: string; nome: string; tipo: TipoLancamento; cor?: string | null }) => Promise<void>
+  onToggleCategoriaAtiva: (id: string, ativa: boolean) => Promise<void>
+  onSaveTag: (input: { id?: string; nome: string; cor?: string | null }) => Promise<void>
+  onToggleTagAtiva: (id: string, ativa: boolean) => Promise<void>
+  onSavePushSubscription: (keys: { endpoint: string; p256dh: string; auth: string; dispositivo: string }) => Promise<void>
+  onRemovePushSubscription: (endpoint: string) => Promise<void>
+  onSignOut?: () => Promise<void>
+  onResetDemo?: () => void
+}
+
+export function ConfiguracoesView({
+  contas,
+  categorias,
+  tags,
+  lancamentos,
+  isDemoMode,
+  userEmail,
+  onSaveConta,
+  onToggleContaAtiva,
+  onSaveCategoria,
+  onToggleCategoriaAtiva,
+  onSaveTag,
+  onToggleTagAtiva,
+  onSavePushSubscription,
+  onRemovePushSubscription,
+  onSignOut,
+  onResetDemo,
+}: ConfiguracoesViewProps) {
+  const [subTab, setSubTab] = useState<SubTab>('categorias')
+
+  const [catEditingId, setCatEditingId] = useState<string | null>(null)
+  const [catNome, setCatNome] = useState('')
+  const [catTipo, setCatTipo] = useState<TipoLancamento>('gasto')
+  const [catCor, setCatCor] = useState(COLOR_PRESETS[0])
+
+  const [tagEditingId, setTagEditingId] = useState<string | null>(null)
+  const [tagNome, setTagNome] = useState('')
+  const [tagCor, setTagCor] = useState(COLOR_PRESETS[1])
+
+  const [contaEditingId, setContaEditingId] = useState<string | null>(null)
+  const [contaNome, setContaNome] = useState('')
+  const [contaSaldo, setContaSaldo] = useState('0,00')
+  const [contaCor, setContaCor] = useState(COLOR_PRESETS[0])
+
+  const [pushEndpoint, setPushEndpoint] = useState<string | null>(null)
+  const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [pushErr, setPushErr] = useState<string | null>(null)
+  const [pushBusy, setPushBusy] = useState(false)
+
+  useEffect(() => {
+    void getCurrentPushEndpoint().then(setPushEndpoint).catch(() => {})
+  }, [])
+
+  async function submitCategoria(e: FormEvent) {
+    e.preventDefault()
+    if (!catNome.trim()) return
+    await onSaveCategoria({
+      id: catEditingId ?? undefined,
+      nome: catNome.trim(),
+      tipo: catTipo,
+      cor: catCor,
+    })
+    setCatEditingId(null)
+    setCatNome('')
+  }
+
+  async function submitTag(e: FormEvent) {
+    e.preventDefault()
+    if (!tagNome.trim()) return
+    await onSaveTag({
+      id: tagEditingId ?? undefined,
+      nome: tagNome.trim(),
+      cor: tagCor,
+    })
+    setTagEditingId(null)
+    setTagNome('')
+  }
+
+  async function submitConta(e: FormEvent) {
+    e.preventDefault()
+    if (!contaNome.trim()) return
+    const saldoNum = parseCurrencyInput(contaSaldo)
+    await onSaveConta({
+      id: contaEditingId ?? undefined,
+      nome: contaNome.trim(),
+      saldo_inicial: Number.isFinite(saldoNum) ? saldoNum : 0,
+      cor: contaCor,
+    })
+    setContaEditingId(null)
+    setContaNome('')
+    setContaSaldo('0,00')
+  }
+
+  async function handleEnablePush() {
+    setPushBusy(true)
+    setPushErr(null)
+    setPushMsg(null)
+    try {
+      const keys = await subscribeWebPush()
+      await onSavePushSubscription(keys)
+      setPushEndpoint(keys.endpoint)
+      setPushMsg('Notificações ativadas neste dispositivo!')
+    } catch (err) {
+      setPushErr(err instanceof Error ? err.message : 'Não foi possível ativar notificações.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function handleDisablePush() {
+    setPushBusy(true)
+    setPushErr(null)
+    setPushMsg(null)
+    try {
+      const ep = await unsubscribeWebPush()
+      if (ep) await onRemovePushSubscription(ep)
+      setPushEndpoint(null)
+      setPushMsg('Notificações desativadas neste dispositivo.')
+    } catch (err) {
+      setPushErr(err instanceof Error ? err.message : 'Erro ao desativar notificações.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-5 px-4 pt-5 md:px-0 md:pt-0">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-[#123524]">Ajustes</h2>
+        <p className="text-xs text-[#6e8d77]">
+          Gerencie categorias, tags, contas, notificações e backups
+        </p>
+      </div>
+
+      {/* Segmented pill sub-tabs */}
+      <div className="grid grid-cols-3 rounded-full bg-[#e6ede5] p-1">
+        {(
+          [
+            { key: 'categorias', label: 'Categorias', icon: Shapes },
+            { key: 'tags', label: 'Tags', icon: TagIcon },
+            { key: 'contas', label: 'Contas', icon: Wallet },
+          ] as const
+        ).map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setSubTab(key)}
+            className={`flex items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-bold transition cursor-pointer ${
+              subTab === key
+                ? 'bg-white text-[#123524] shadow-[0_2px_8px_rgba(18,53,36,0.08)]'
+                : 'text-[#5b7563] hover:text-[#123524]'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Categorias Section */}
+      {subTab === 'categorias' && (
+        <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-5">
+          <form onSubmit={submitCategoria} className="space-y-3 rounded-2xl bg-[#f3f7f2] p-4">
+            <h3 className="text-sm font-bold text-[#123524]">
+              {catEditingId ? 'Editar categoria' : 'Nova categoria'}
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                required
+                value={catNome}
+                onChange={(e) => setCatNome(e.target.value)}
+                placeholder="Ex.: Alimentação"
+                className="rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm text-[#123524] outline-none focus:border-[#123524] sm:col-span-2"
+              />
+              <CustomSelect
+                value={catTipo}
+                onChange={(v) => setCatTipo(v as TipoLancamento)}
+                variant="field"
+                buttonClassName="py-2.5"
+                options={[
+                  { value: 'gasto', label: 'Gasto' },
+                  { value: 'entrada', label: 'Entrada' },
+                ]}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCatCor(c)}
+                    className={`h-6 w-6 rounded-full cursor-pointer transition ${
+                      catCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Cor ${c}`}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                {catEditingId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatEditingId(null)
+                      setCatNome('')
+                    }}
+                    className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex items-center gap-1.5 rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {catEditingId ? 'Salvar' : 'Adicionar'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="divide-y divide-[#eef3ed]">
+            {categorias.map((cat) => (
+              <div
+                key={cat.id}
+                className={`flex items-center justify-between gap-3 py-3 ${cat.ativa ? '' : 'opacity-55'}`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="h-4 w-4 shrink-0 rounded-full"
+                    style={{ backgroundColor: cat.cor || '#123524' }}
+                  />
+                  <span className="truncate text-sm font-semibold text-[#123524]">{cat.nome}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      cat.tipo === 'entrada'
+                        ? 'bg-[#d4f97a] text-[#123524]'
+                        : 'bg-[#e9efe8] text-[#3f5f4b]'
+                    }`}
+                  >
+                    {cat.tipo === 'entrada' ? 'Entrada' : 'Gasto'}
+                  </span>
+                  {!cat.ativa && <span className="text-[10px] font-medium text-[#6e8d77]">Arquivada</span>}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatEditingId(cat.id)
+                      setCatNome(cat.nome)
+                      setCatTipo(cat.tipo)
+                      setCatCor(cat.cor || COLOR_PRESETS[0])
+                    }}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title="Editar"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onToggleCategoriaAtiva(cat.id, !cat.ativa)}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title={cat.ativa ? 'Arquivar' : 'Reativar'}
+                  >
+                    {cat.ativa ? <Archive className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Tags Section */}
+      {subTab === 'tags' && (
+        <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-5">
+          <form onSubmit={submitTag} className="space-y-3 rounded-2xl bg-[#f3f7f2] p-4">
+            <h3 className="text-sm font-bold text-[#123524]">
+              {tagEditingId ? 'Editar tag' : 'Nova tag'}
+            </h3>
+            <input
+              type="text"
+              required
+              value={tagNome}
+              onChange={(e) => setTagNome(e.target.value)}
+              placeholder="Ex.: Viagem, Emergência, Extra"
+              className="w-full rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm text-[#123524] outline-none focus:border-[#123524]"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTagCor(c)}
+                    className={`h-6 w-6 rounded-full cursor-pointer transition ${
+                      tagCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Cor ${c}`}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                {tagEditingId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTagEditingId(null)
+                      setTagNome('')
+                    }}
+                    className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex items-center gap-1.5 rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {tagEditingId ? 'Salvar' : 'Adicionar'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="divide-y divide-[#eef3ed]">
+            {tags.map((tag) => (
+              <div
+                key={tag.id}
+                className={`flex items-center justify-between gap-3 py-3 ${tag.ativa ? '' : 'opacity-55'}`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="rounded-full px-3 py-1 text-xs font-bold text-white"
+                    style={{ backgroundColor: tag.cor || '#123524' }}
+                  >
+                    {tag.nome}
+                  </span>
+                  {!tag.ativa && <span className="text-[10px] font-medium text-[#6e8d77]">Arquivada</span>}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTagEditingId(tag.id)
+                      setTagNome(tag.nome)
+                      setTagCor(tag.cor || COLOR_PRESETS[1])
+                    }}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title="Editar"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onToggleTagAtiva(tag.id, !tag.ativa)}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title={tag.ativa ? 'Arquivar' : 'Reativar'}
+                  >
+                    {tag.ativa ? <Archive className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Contas Section */}
+      {subTab === 'contas' && (
+        <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-5">
+          <form onSubmit={submitConta} className="space-y-3 rounded-2xl bg-[#f3f7f2] p-4">
+            <h3 className="text-sm font-bold text-[#123524]">
+              {contaEditingId ? 'Editar conta' : 'Nova conta'}
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                required
+                value={contaNome}
+                onChange={(e) => setContaNome(e.target.value)}
+                placeholder="Ex.: Conta Principal, Carteira"
+                className="rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm text-[#123524] outline-none focus:border-[#123524] sm:col-span-2"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={contaSaldo}
+                onChange={(e) => setContaSaldo(e.target.value)}
+                placeholder="Saldo inicial"
+                className="rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm tabular-nums text-[#123524] outline-none focus:border-[#123524]"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setContaCor(c)}
+                    className={`h-6 w-6 rounded-full cursor-pointer transition ${
+                      contaCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Cor ${c}`}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                {contaEditingId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContaEditingId(null)
+                      setContaNome('')
+                      setContaSaldo('0,00')
+                    }}
+                    className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex items-center gap-1.5 rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {contaEditingId ? 'Salvar' : 'Adicionar'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="divide-y divide-[#eef3ed]">
+            {contas.map((conta) => (
+              <div
+                key={conta.id}
+                className={`flex items-center justify-between gap-3 py-3 ${conta.ativa ? '' : 'opacity-55'}`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className="h-4 w-4 shrink-0 rounded-full"
+                    style={{ backgroundColor: conta.cor || '#123524' }}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#123524]">
+                      {conta.nome}
+                      {!conta.ativa ? ' (Arquivada)' : ''}
+                    </p>
+                    <p className="text-xs tabular-nums text-[#6e8d77]">
+                      Saldo inicial: {formatCurrency(conta.saldo_inicial)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContaEditingId(conta.id)
+                      setContaNome(conta.nome)
+                      setContaSaldo(conta.saldo_inicial.toFixed(2).replace('.', ','))
+                      setContaCor(conta.cor || COLOR_PRESETS[0])
+                    }}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title="Editar"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onToggleContaAtiva(conta.id, !conta.ativa)}
+                    className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
+                    title={conta.ativa ? 'Arquivar' : 'Reativar'}
+                  >
+                    {conta.ativa ? <Archive className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Notificações Web Push */}
+      <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#123524]">Notificações (Web Push)</h3>
+            <p className="text-xs text-[#6e8d77]">
+              Receba avisos quando um lançamento fixo chegar na data.
+            </p>
+          </div>
+          {isPushSupported() && (
+            <button
+              type="button"
+              disabled={pushBusy}
+              onClick={pushEndpoint ? handleDisablePush : handleEnablePush}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                pushEndpoint
+                  ? 'border border-[#d9e4d7] bg-[#f3f7f2] text-[#123524] hover:bg-[#e5eee3]'
+                  : 'bg-[#d4f97a] text-[#123524] hover:bg-[#c5ee64]'
+              }`}
+            >
+              {pushEndpoint ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+              {pushEndpoint ? 'Desativar' : 'Ativar'}
+            </button>
+          )}
+        </div>
+        {!isPushSupported() && (
+          <p className="text-xs text-amber-700">Este navegador não suporta Web Push.</p>
+        )}
+        {pushMsg && <p className="text-xs font-semibold text-[#1c7c4a]">{pushMsg}</p>}
+        {pushErr && <p className="text-xs font-semibold text-rose-700">{pushErr}</p>}
+      </section>
+
+      {/* Backup / Exportação */}
+      <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-[#123524]">Backup e exportação</h3>
+          <p className="text-xs text-[#6e8d77]">
+            Salve uma cópia periódica do seu histórico financeiro de 2027.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={() => exportLancamentosCsv(lancamentos, contas, categorias, tags)}
+            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            Exportar CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => exportBackupJson({ contas, categorias, tags, lancamentos })}
+            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
+          >
+            <Download className="h-4 w-4" />
+            Exportar JSON completo
+          </button>
+        </div>
+      </section>
+
+      {/* Conta / Modo */}
+      <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-[#123524]">
+            {isDemoMode ? 'Modo local (demonstração)' : 'Conectado ao Supabase'}
+          </h3>
+          <p className="text-xs text-[#6e8d77]">
+            {isDemoMode
+              ? 'Dados salvos no navegador. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (publishable/anon).'
+              : `Usuário: ${userEmail ?? 'autenticado'} (isolado por RLS)`}
+          </p>
+        </div>
+
+        {isDemoMode && onResetDemo && (
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Restaurar os dados de exemplo do modo local?')) {
+                onResetDemo()
+              }
+            }}
+            className="rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
+          >
+            Restaurar demo
+          </button>
+        )}
+
+        {!isDemoMode && onSignOut && (
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            Sair
+          </button>
+        )}
+      </section>
+    </div>
+  )
+}
