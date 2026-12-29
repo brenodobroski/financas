@@ -182,7 +182,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-5">
-      {/* ==================== MOBILE HERO (unchanged forest/lime look) ==================== */}
+      {/* ==================== MOBILE HERO (forest/lime look, + moved to bottom nav) ==================== */}
       <section className="md:hidden rounded-b-[28px] bg-gradient-to-b from-[#0e2d1e] via-[#123524] to-[#1a4932] px-5 pt-5 pb-5 text-white shadow-[0_12px_30px_rgba(18,53,36,0.16)]">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div>
@@ -200,14 +200,6 @@ export function DashboardView({
               {pendingDueCount > 0 && (
                 <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#d4f97a] ring-2 ring-[#123524] animate-pulse" />
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNewLancamento('gasto')}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d4f97a] text-[#123524] shadow-sm active:scale-95 cursor-pointer"
-              aria-label="Novo lançamento"
-            >
-              <Plus className="h-4.5 w-4.5 stroke-[2.5]" />
             </button>
           </div>
         </div>

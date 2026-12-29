@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { Categoria, Conta, FREQUENCIA_LABELS, Lancamento, Tag } from '../types/finance'
-import { addDaysIso, formatDateBR, monthKeyFromIso, parseIsoDate, todayIso } from '../utils/dates'
+import { formatDateBR, monthKeyFromIso, todayIso } from '../utils/dates'
 import { formatCurrency } from '../utils/format'
 import { CustomMonthPicker } from './ui/CustomMonthPicker'
 import { CustomSelect } from './ui/CustomSelect'
@@ -27,16 +27,6 @@ interface LancamentosViewProps {
   onConfirm: (item: Lancamento) => Promise<void>
 }
 
-const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
-
-function formatGroupHeading(iso: string, today: string, yesterday: string): string {
-  const { month, day } = parseIsoDate(iso)
-  const datePart = `${String(day).padStart(2, '0')} ${SHORT_MONTHS[month - 1]}`
-  if (iso === today) return `HOJE · ${datePart}`
-  if (iso === yesterday) return `ONTEM · ${datePart}`
-  return formatDateBR(iso)
-}
-
 export function LancamentosView({
   lancamentos,
   contas,
@@ -49,7 +39,6 @@ export function LancamentosView({
   onConfirm,
 }: LancamentosViewProps) {
   const today = useMemo(() => todayIso(), [])
-  const yesterday = useMemo(() => addDaysIso(today, -1), [today])
 
   const [monthFilter, setMonthFilter] = useState<string>(monthKeyFromIso(today))
   const [tipoFilter, setTipoFilter] = useState<'todos' | 'entrada' | 'gasto'>('todos')
@@ -87,7 +76,7 @@ export function LancamentosView({
       })
   }, [lancamentos, search, monthFilter, tipoFilter, statusFilter, contaFilter, catFilter, tagFilter, catMap])
 
-  // Group by date like screenshot #1
+  // Group by date
   const grouped = useMemo(() => {
     const map = new Map<string, Lancamento[]>()
     for (const item of filtered) {
@@ -100,7 +89,7 @@ export function LancamentosView({
 
   return (
     <div className="space-y-4 px-4 pt-5 md:px-0 md:pt-0">
-      {/* Header matching screenshot #1 */}
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-[#123524]">Atividade</h2>
@@ -113,7 +102,7 @@ export function LancamentosView({
           type="button"
           onClick={onNew}
           aria-label="Novo lançamento"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-[#d4f97a] text-[#123524] shadow-sm transition hover:bg-[#c5ee64] active:scale-95 cursor-pointer"
+          className="hidden md:flex h-11 w-11 items-center justify-center rounded-full bg-[#d4f97a] text-[#123524] shadow-sm transition hover:bg-[#c5ee64] active:scale-95 cursor-pointer"
         >
           <Plus className="h-5 w-5 stroke-[2.5]" />
         </button>
@@ -249,7 +238,7 @@ export function LancamentosView({
           grouped.map(([dateIso, items]) => (
             <div key={dateIso} className="space-y-2">
               <h3 className="px-1 text-[11px] font-bold tracking-wider text-[#6e8d77] uppercase">
-                {formatGroupHeading(dateIso, today, yesterday)}
+                {formatDateBR(dateIso)}
               </h3>
               <div className="divide-y divide-[#eef3ed] overflow-hidden rounded-[26px] border border-[#e3ebe2] bg-white shadow-[0_4px_18px_rgba(18,53,36,0.04)]">
                 {items.map((item) => {

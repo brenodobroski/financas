@@ -39,9 +39,12 @@ const PAGE_TITLES: Record<TabKey, string> = {
   configuracoes: 'Ajustes',
 }
 
-const MOBILE_NAV: { key: TabKey; label: string; icon: typeof Home }[] = [
+const MOBILE_NAV_LEFT: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'inicio', label: 'Início', icon: Home },
   { key: 'lancamentos', label: 'Atividade', icon: List },
+]
+
+const MOBILE_NAV_RIGHT: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
   { key: 'configuracoes', label: 'Ajustes', icon: Settings },
 ]
@@ -216,10 +219,38 @@ export function Layout({
         </main>
       </div>
 
-      {/* Floating Bottom Navigation Pill (mobile — unchanged forest/lime look!) */}
+      {/* Floating Bottom Navigation Pill (mobile with center + button) */}
       <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-safe md:hidden pointer-events-none">
         <nav className="pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-1 rounded-full border border-[#e0e8df] bg-white/95 p-1.5 shadow-[0_10px_30px_rgba(18,53,36,0.12)] backdrop-blur">
-          {MOBILE_NAV.map(({ key, label, icon: Icon }) => {
+          {MOBILE_NAV_LEFT.map(({ key, label, icon: Icon }) => {
+            const active = activeTab === key
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onTabChange(key)}
+                className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[10px] font-semibold transition duration-200 active:scale-95 cursor-pointer ${
+                  active
+                    ? 'bg-[#d4f97a] text-[#123524]'
+                    : 'text-[#5b7563] hover:text-[#123524]'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{label}</span>
+              </button>
+            )
+          })}
+
+          <button
+            type="button"
+            onClick={() => onNewLancamento('gasto')}
+            aria-label="Novo lançamento"
+            className="mx-1 -mt-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#d4f97a] text-[#123524] shadow-[0_6px_16px_rgba(18,53,36,0.18)] ring-4 ring-white transition duration-150 hover:bg-[#c5ee64] active:scale-95 cursor-pointer"
+          >
+            <Plus className="h-6 w-6 stroke-[2.5]" />
+          </button>
+
+          {MOBILE_NAV_RIGHT.map(({ key, label, icon: Icon }) => {
             const active = activeTab === key
             return (
               <button
