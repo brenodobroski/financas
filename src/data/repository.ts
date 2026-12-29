@@ -7,13 +7,49 @@ import {
   Tag,
   TipoLancamento,
 } from '../types/finance'
-import { calculateNextOccurrence } from '../utils/dates'
+import { addMonthsWithAnchor, calculateNextOccurrence } from '../utils/dates'
 import { WebPushKeys } from '../utils/push'
 import { createSeedData, LocalDataset } from './seed'
 import { isSupabaseConfigured, supabase } from './supabase'
 
 const STORAGE_KEY = 'financas-2027-local-data-v1'
 const PUSH_STORAGE_KEY = 'financas-2027-local-push-v1'
+
+export interface InstallmentItem {
+  numero: number
+  total: number
+  valor: number
+  data: string // YYYY-MM-DD
+}
+
+/**
+ * Splits totalValue into integer cents across `count` monthly installments,
+ * assigning any remainder cents to the FIRST installment (exact sum preserved).
+ */
+export function calculateInstallments(
+  totalValue: number,
+  firstDateIso: string,
+  count: number,
+): InstallmentItem[] {
+  const safeCount = Math.floor(count)
+  if (!Number.isFinite(totalValue) || totalValue <= 0 || safeCount < 2) return []
+
+  const totalCents = Math.round(totalValue * 100)
+  if (totalCents < safeCount) return []
+
+  const baseCents = Math.floor(totalCents / safeCount)
+  const remainderCents = totalCents - baseCents * safeCount
+
+  return Array.from({ length: safeCount }, (_, i) => {
+    const cents = i === 0 ? baseCents + remainderCents : baseCents
+    return {
+      numero: i + 1,
+      total: safeCount,
+      valor: cents / 100,
+      data: addMonthsWithAnchor(firstDateIso, firstDateIso, i),
+    }
+  })
+}
 
 function uuid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -61,7 +97,11 @@ export async function loadAllData(userId: string): Promise<AllFinanceData> {
       supabase.from('contas').select('*').order('criado_em', { ascending: true }),
       supabase.from('categorias').select('*').order('nome', { ascending: true }),
       supabase.from('tags').select('*').order('nome', { ascending: true }),
-      supabase.from('lancamentos').select('*').order('data_lancamento', { ascending: false }).order('criado_em', { ascending: false }),
+      supabase
+        .from('lancamentos')
+        .select('*')
+        .order('data_lancamento', { ascending: false })
+        .order('criado_em', { ascending: false }),
     ])
 
     if (contasRes.error) throw contasRes.error
@@ -162,7 +202,14 @@ export async function toggleContaAtiva(id: string, ativa: boolean): Promise<void
 // --- Categorias ---
 export async function saveCategoria(
   userId: string,
-  input: { id?: string; nome: string; tipo: TipoLancamento; cor?: string | null; ativa?: boolean },
+  input: {
+    id?: string
+    nome: string
+    tipo: TipoLancamento
+    cor?: string | null
+    icone?: string | null
+    ativa?: boolean
+  },
 ): Promise<Categoria> {
   if (isSupabaseConfigured && supabase) {
     if (input.id) {
@@ -172,6 +219,7 @@ export async function saveCategoria(
           nome: input.nome,
           tipo: input.tipo,
           cor: input.cor ?? null,
+          ...(input.icone !== undefined ? { icone: input.icone || 'tag' } : {}),
           ...(input.ativa !== undefined ? { ativa: input.ativa } : {}),
         })
         .eq('id', input.id)
@@ -187,6 +235,7 @@ export async function saveCategoria(
         nome: input.nome,
         tipo: input.tipo,
         cor: input.cor ?? null,
+        icone: input.icone || 'tag',
         ativa: true,
       })
       .select()
@@ -204,6 +253,7 @@ export async function saveCategoria(
       nome: input.nome,
       tipo: input.tipo,
       cor: input.cor ?? null,
+      ...(input.icone !== undefined ? { icone: input.icone || 'tag' } : {}),
       ...(input.ativa !== undefined ? { ativa: input.ativa } : {}),
     }
     writeLocal(db)
@@ -215,6 +265,7 @@ export async function saveCategoria(
     nome: input.nome,
     tipo: input.tipo,
     cor: input.cor ?? null,
+    icone: input.icone || 'tag',
     ativa: true,
     criado_em: new Date().toISOString(),
   }
@@ -313,6 +364,53 @@ export async function toggleTagAtiva(id: string, ativa: boolean): Promise<void> 
 
 // --- Lançamentos ---
 export async function createLancamento(userId: string, input: LancamentoInput): Promise<Lancamento> {
+  // Installment purchase (fixed number of months, no DB schema change, all start as 'pendente')
+  if (!input.eh_fixo && input.parcelas && input.parcelas >= 2) {
+    const count = Math.floor(input.parcelas)
+    if (count > 120) {
+      throw new Error('Escolha entre 2 e 120 parcelas.')
+    }
+    const schedule = calculateInstallments(input.valor, input.data_lancamento, count)
+    if (schedule.length === 0) {
+      throw new Error(
+        'O valor total é pequeno demais para dividir nessa quantidade de parcelas (mínimo de R$ 0,01 por parcela).',
+      )
+    }
+
+    const rowsPayload = schedule.map((p) => ({
+      user_id: userId,
+      tipo: input.tipo,
+      valor: p.valor,
+      descricao: `${input.descricao} (${p.numero}/${p.total})`,
+      data_lancamento: p.data,
+      data_base: null,
+      status: 'pendente' as const,
+      eh_fixo: false,
+      frequencia: null,
+      categoria_id: input.categoria_id,
+      tag_id: input.tag_id || null,
+      conta_id: input.conta_id,
+    }))
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.from('lancamentos').insert(rowsPayload).select()
+      if (error) throw error
+      const first = data[0]
+      return { ...first, valor: Number(first.valor) }
+    }
+
+    const db = readLocal()
+    const nowIso = new Date().toISOString()
+    const criados: Lancamento[] = rowsPayload.map((row) => ({
+      id: uuid(),
+      ...row,
+      criado_em: nowIso,
+    }))
+    db.lancamentos.unshift(...criados)
+    writeLocal(db)
+    return criados[0]
+  }
+
   // Rule: Fixed entries ALWAYS start as 'pendente' and store data_base = data_lancamento
   const status = input.eh_fixo ? 'pendente' : 'confirmado'
   const data_base = input.eh_fixo ? input.data_lancamento : null

@@ -29,13 +29,13 @@ export function createSeedData(): LocalDataset {
   ]
 
   const categorias: Categoria[] = [
-    { id: 'cat-salario', user_id: DEMO_USER, nome: 'Salário', tipo: 'entrada', cor: '#16a34a', ativa: true, criado_em: now },
-    { id: 'cat-extra', user_id: DEMO_USER, nome: 'Renda Extra', tipo: 'entrada', cor: '#0891b2', ativa: true, criado_em: now },
-    { id: 'cat-moradia', user_id: DEMO_USER, nome: 'Moradia', tipo: 'gasto', cor: '#dc2626', ativa: true, criado_em: now },
-    { id: 'cat-alimentacao', user_id: DEMO_USER, nome: 'Alimentação', tipo: 'gasto', cor: '#ea580c', ativa: true, criado_em: now },
-    { id: 'cat-transporte', user_id: DEMO_USER, nome: 'Transporte', tipo: 'gasto', cor: '#2563eb', ativa: true, criado_em: now },
-    { id: 'cat-lazer', user_id: DEMO_USER, nome: 'Lazer', tipo: 'gasto', cor: '#7c3aed', ativa: true, criado_em: now },
-    { id: 'cat-saude', user_id: DEMO_USER, nome: 'Saúde', tipo: 'gasto', cor: '#db2777', ativa: true, criado_em: now },
+    { id: 'cat-salario', user_id: DEMO_USER, nome: 'Salário', tipo: 'entrada', cor: '#16a34a', icone: 'briefcase', ativa: true, criado_em: now },
+    { id: 'cat-extra', user_id: DEMO_USER, nome: 'Renda Extra', tipo: 'entrada', cor: '#0891b2', icone: 'trending-up', ativa: true, criado_em: now },
+    { id: 'cat-moradia', user_id: DEMO_USER, nome: 'Moradia', tipo: 'gasto', cor: '#dc2626', icone: 'home', ativa: true, criado_em: now },
+    { id: 'cat-alimentacao', user_id: DEMO_USER, nome: 'Alimentação', tipo: 'gasto', cor: '#ea580c', icone: 'utensils', ativa: true, criado_em: now },
+    { id: 'cat-transporte', user_id: DEMO_USER, nome: 'Transporte', tipo: 'gasto', cor: '#2563eb', icone: 'car', ativa: true, criado_em: now },
+    { id: 'cat-lazer', user_id: DEMO_USER, nome: 'Lazer', tipo: 'gasto', cor: '#7c3aed', icone: 'gamepad', ativa: true, criado_em: now },
+    { id: 'cat-saude', user_id: DEMO_USER, nome: 'Saúde', tipo: 'gasto', cor: '#db2777', icone: 'heart-pulse', ativa: true, criado_em: now },
   ]
 
   const tags: Tag[] = [

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
+import { CategoryIcon } from '../../utils/categoryIcons'
 
 export interface SelectOption {
   value: string
   label: string
   sublabel?: string
   color?: string | null
+  icon?: string | null
   badge?: string
 }
 
@@ -74,12 +76,19 @@ export function CustomSelect({
         className={`${baseButton} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${buttonClassName}`}
       >
         <span className="flex items-center gap-2.5 min-w-0 truncate">
-          {selected?.color && (
+          {selected?.icon ? (
+            <span
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+              style={{ backgroundColor: selected.color || '#123524' }}
+            >
+              <CategoryIcon name={selected.icon} className="h-3 w-3" />
+            </span>
+          ) : selected?.color ? (
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-black/5"
               style={{ backgroundColor: selected.color }}
             />
-          )}
+          ) : null}
           <span className={`truncate ${selected ? 'text-[#123524]' : 'text-[#7c9484]'}`}>
             {selected ? selected.label : placeholder}
           </span>
@@ -120,12 +129,19 @@ export function CustomSelect({
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    {opt.color && (
+                    {opt.icon ? (
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: opt.color || '#123524' }}
+                      >
+                        <CategoryIcon name={opt.icon} className="h-3.5 w-3.5" />
+                      </span>
+                    ) : opt.color ? (
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: opt.color }}
                       />
-                    )}
+                    ) : null}
                     <span className="truncate">
                       <span className="block truncate">{opt.label}</span>
                       {opt.sublabel && (

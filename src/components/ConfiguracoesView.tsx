@@ -13,6 +13,11 @@ import {
   Shapes,
 } from 'lucide-react'
 import { Categoria, COLOR_PRESETS, Conta, Lancamento, Tag, TipoLancamento } from '../types/finance'
+import {
+  CATEGORY_ICONS,
+  CategoryIcon,
+  DEFAULT_CATEGORY_ICON,
+} from '../utils/categoryIcons'
 import { exportBackupJson, exportLancamentosCsv } from '../utils/export'
 import {
   getCurrentPushEndpoint,
@@ -34,7 +39,13 @@ interface ConfiguracoesViewProps {
   userEmail?: string | null
   onSaveConta: (input: { id?: string; nome: string; saldo_inicial: number; cor?: string | null }) => Promise<void>
   onToggleContaAtiva: (id: string, ativa: boolean) => Promise<void>
-  onSaveCategoria: (input: { id?: string; nome: string; tipo: TipoLancamento; cor?: string | null }) => Promise<void>
+  onSaveCategoria: (input: {
+    id?: string
+    nome: string
+    tipo: TipoLancamento
+    cor?: string | null
+    icone?: string | null
+  }) => Promise<void>
   onToggleCategoriaAtiva: (id: string, ativa: boolean) => Promise<void>
   onSaveTag: (input: { id?: string; nome: string; cor?: string | null }) => Promise<void>
   onToggleTagAtiva: (id: string, ativa: boolean) => Promise<void>
@@ -68,6 +79,7 @@ export function ConfiguracoesView({
   const [catNome, setCatNome] = useState('')
   const [catTipo, setCatTipo] = useState<TipoLancamento>('gasto')
   const [catCor, setCatCor] = useState(COLOR_PRESETS[0])
+  const [catIcone, setCatIcone] = useState(DEFAULT_CATEGORY_ICON)
 
   const [tagEditingId, setTagEditingId] = useState<string | null>(null)
   const [tagNome, setTagNome] = useState('')
@@ -95,9 +107,11 @@ export function ConfiguracoesView({
       nome: catNome.trim(),
       tipo: catTipo,
       cor: catCor,
+      icone: catIcone,
     })
     setCatEditingId(null)
     setCatNome('')
+    setCatIcone(DEFAULT_CATEGORY_ICON)
   }
 
   async function submitTag(e: FormEvent) {
@@ -196,10 +210,24 @@ export function ConfiguracoesView({
       {/* Categorias Section */}
       {subTab === 'categorias' && (
         <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-5">
-          <form onSubmit={submitCategoria} className="space-y-3 rounded-2xl bg-[#f3f7f2] p-4">
-            <h3 className="text-sm font-bold text-[#123524]">
-              {catEditingId ? 'Editar categoria' : 'Nova categoria'}
-            </h3>
+          <form onSubmit={submitCategoria} className="space-y-4 rounded-2xl bg-[#f3f7f2] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-[#123524]">
+                {catEditingId ? 'Editar categoria' : 'Nova categoria'}
+              </h3>
+              <div className="flex items-center gap-2 rounded-full bg-white px-2.5 py-1 border border-[#e0e8df]">
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-white"
+                  style={{ backgroundColor: catCor }}
+                >
+                  <CategoryIcon name={catIcone} className="h-3.5 w-3.5" />
+                </span>
+                <span className="max-w-[120px] truncate text-xs font-semibold text-[#123524]">
+                  {catNome.trim() || 'Prévia'}
+                </span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
                 type="text"
@@ -220,42 +248,76 @@ export function ConfiguracoesView({
                 ]}
               />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+
+            {/* Paleta com 24 cores */}
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-[#5b7563]">Cor</span>
+              <div className="flex flex-wrap gap-2">
                 {COLOR_PRESETS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setCatCor(c)}
                     className={`h-6 w-6 rounded-full cursor-pointer transition ${
-                      catCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                      catCor === c
+                        ? 'ring-2 ring-[#123524] ring-offset-2 scale-105'
+                        : 'opacity-85 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c }}
                     aria-label={`Cor ${c}`}
                   />
                 ))}
               </div>
-              <div className="flex items-center gap-2">
-                {catEditingId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCatEditingId(null)
-                      setCatNome('')
-                    }}
-                    className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  className="flex items-center gap-1.5 rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {catEditingId ? 'Salvar' : 'Adicionar'}
-                </button>
+            </div>
+
+            {/* Seletor de ícones */}
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-semibold text-[#5b7563]">Ícone</span>
+              <div className="grid grid-cols-7 gap-2 sm:grid-cols-10 md:grid-cols-12 max-h-44 overflow-y-auto rounded-2xl border border-[#e0e8df] bg-white p-2.5">
+                {CATEGORY_ICONS.map(({ key, label, icon: Icon }) => {
+                  const active = catIcone === key
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setCatIcone(key)}
+                      title={label}
+                      aria-label={label}
+                      style={active ? { backgroundColor: catCor } : undefined}
+                      className={`flex h-9 w-9 mx-auto items-center justify-center rounded-xl transition cursor-pointer ${
+                        active
+                          ? 'text-white shadow-xs ring-2 ring-[#123524]/20 scale-105'
+                          : 'bg-[#f3f7f2] text-[#3f5f4b] hover:bg-[#e5eee3] hover:text-[#123524]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </button>
+                  )
+                })}
               </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              {catEditingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatEditingId(null)
+                    setCatNome('')
+                    setCatIcone(DEFAULT_CATEGORY_ICON)
+                  }}
+                  className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              )}
+              <button
+                type="submit"
+                className="flex items-center gap-1.5 rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {catEditingId ? 'Salvar' : 'Adicionar'}
+              </button>
             </div>
           </form>
 
@@ -267,9 +329,11 @@ export function ConfiguracoesView({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
-                    className="h-4 w-4 shrink-0 rounded-full"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-xs"
                     style={{ backgroundColor: cat.cor || '#123524' }}
-                  />
+                  >
+                    <CategoryIcon name={cat.icone} className="h-4 w-4" />
+                  </span>
                   <span className="truncate text-sm font-semibold text-[#123524]">{cat.nome}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -290,6 +354,7 @@ export function ConfiguracoesView({
                       setCatNome(cat.nome)
                       setCatTipo(cat.tipo)
                       setCatCor(cat.cor || COLOR_PRESETS[0])
+                      setCatIcone(cat.icone || DEFAULT_CATEGORY_ICON)
                     }}
                     className="rounded-full p-2 text-[#5b7563] hover:bg-[#f3f7f2] hover:text-[#123524] cursor-pointer"
                     title="Editar"
@@ -327,14 +392,14 @@ export function ConfiguracoesView({
               className="w-full rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm text-[#123524] outline-none focus:border-[#123524]"
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {COLOR_PRESETS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setTagCor(c)}
                     className={`h-6 w-6 rounded-full cursor-pointer transition ${
-                      tagCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                      tagCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-85 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c }}
                     aria-label={`Cor ${c}`}
@@ -434,14 +499,14 @@ export function ConfiguracoesView({
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {COLOR_PRESETS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => setContaCor(c)}
                     className={`h-6 w-6 rounded-full cursor-pointer transition ${
-                      contaCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-80 hover:opacity-100'
+                      contaCor === c ? 'ring-2 ring-[#123524] ring-offset-2' : 'opacity-85 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c }}
                     aria-label={`Cor ${c}`}

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Categoria, Conta, Lancamento, TipoLancamento } from '../types/finance'
+import { CategoryIcon } from '../utils/categoryIcons'
 import { formatDateBR, monthKeyFromIso, shiftMonthKey, todayIso } from '../utils/dates'
 import { formatCurrency, formatMonthTitle, formatPercent } from '../utils/format'
 import { CustomMonthPicker } from './ui/CustomMonthPicker'
@@ -150,6 +151,7 @@ export function DashboardView({
             valor,
             percent: totalGastos > 0 ? (valor / totalGastos) * 100 : 0,
             cor: cat?.cor || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+            icone: cat?.icone ?? null,
           }
         })
         .sort((a, b) => b.valor - a.valor),
@@ -463,9 +465,11 @@ export function DashboardView({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
                         style={{ backgroundColor: item.cor }}
-                      />
+                      >
+                        <CategoryIcon name={item.icone} className="h-3.5 w-3.5" />
+                      </span>
                       <span className="truncate text-xs font-semibold text-[#102418]">
                         {item.nome}
                       </span>
@@ -485,7 +489,7 @@ export function DashboardView({
           )}
         </section>
 
-        {/* Suas contas (desktop right panel replacing "My Cards") */}
+        {/* Suas contas */}
         <section className="hidden lg:flex lg:col-span-5 flex-col rounded-2xl border border-[#e6ece6] bg-white p-5 shadow-[0_1px_3px_rgba(16,36,24,0.03)]">
           <div className="flex items-center justify-between mb-3.5">
             <div>
@@ -533,7 +537,7 @@ export function DashboardView({
         </section>
       </div>
 
-      {/* ==================== BOTTOM ROW: ÚLTIMOS LANÇAMENTOS (Table on desktop, cards on mobile) ==================== */}
+      {/* ==================== BOTTOM ROW: ÚLTIMOS LANÇAMENTOS ==================== */}
       <section className="mx-4 md:mx-0 rounded-2xl border border-[#e6ece6] bg-white shadow-[0_1px_3px_rgba(16,36,24,0.03)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[#eef2ee]">
           <div>
@@ -606,7 +610,9 @@ export function DashboardView({
                                 backgroundColor: cat?.cor || (isEntrada ? '#123524' : '#ef4444'),
                               }}
                             >
-                              {isEntrada ? (
+                              {cat ? (
+                                <CategoryIcon name={cat.icone} className="h-3.5 w-3.5" />
+                              ) : isEntrada ? (
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               ) : (
                                 <ArrowDownLeft className="h-3.5 w-3.5" />
@@ -677,7 +683,9 @@ export function DashboardView({
                           backgroundColor: cat?.cor || (isEntrada ? '#123524' : '#ef4444'),
                         }}
                       >
-                        {isEntrada ? (
+                        {cat ? (
+                          <CategoryIcon name={cat.icone} className="h-4 w-4" />
+                        ) : isEntrada ? (
                           <ArrowUpRight className="h-4 w-4" />
                         ) : (
                           <ArrowDownLeft className="h-4 w-4" />

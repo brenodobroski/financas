@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts'
 import { BarRangeOption, Categoria, Lancamento, TipoLancamento } from '../types/finance'
+import { CategoryIcon } from '../utils/categoryIcons'
 import { monthKeyFromIso, shiftMonthKey, todayIso } from '../utils/dates'
 import {
   formatCurrency,
@@ -113,6 +114,7 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
           valor,
           percent: grandTotal > 0 ? (valor / grandTotal) * 100 : 0,
           cor: cat?.cor || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+          icone: cat?.icone ?? null,
         }
       })
       .sort((a, b) => b.valor - a.valor)
@@ -164,7 +166,7 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
 
   return (
     <div className="space-y-5 px-4 pt-5 md:px-0 md:pt-0">
-      {/* Header matching Analytics screenshot */}
+      {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {onBack && (
@@ -262,7 +264,7 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
             </div>
           </section>
 
-          {/* Compact category breakdown card on desktop left column (matches bottom of screenshot) */}
+          {/* Category breakdown card */}
           <section className="rounded-[24px] border border-[#e0e8df] bg-white p-5 shadow-[0_4px_20px_rgba(18,53,36,0.04)]">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-sm font-bold text-[#123524]">
@@ -279,7 +281,7 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
               </p>
             ) : (
               <div className="space-y-4">
-                {/* Stacked segmented horizontal bar inspired by screenshot */}
+                {/* Stacked segmented horizontal bar */}
                 <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#e9efe8] animate-grow-bar">
                   {categoryBreakdown.map((cat) => (
                     <div
@@ -303,9 +305,11 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className="h-3 w-3 shrink-0 rounded-full"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-xs"
                           style={{ backgroundColor: cat.cor }}
-                        />
+                        >
+                          <CategoryIcon name={cat.icone} className="h-4 w-4" />
+                        </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-xs font-bold text-[#123524]">
@@ -333,7 +337,7 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
           </section>
         </div>
 
-        {/* "Visão geral" / The bigger picture (7 cols on desktop) */}
+        {/* "Visão geral" (7 cols on desktop) */}
         <section className="rounded-[24px] border border-[#dce6db] bg-gradient-to-b from-[#edf3ec] to-[#dfe8de] p-5 shadow-[0_4px_20px_rgba(18,53,36,0.05)] lg:col-span-7 flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -350,7 +354,6 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
             />
           </div>
 
-          {/* Highlight pill like "Week 1 · Expenses $912" */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/75 px-4 py-2.5 text-xs font-semibold text-[#123524] backdrop-blur-xs">
             <span>{formatMonthTitle(selectedMonth)}</span>
             <span className="tabular-nums text-[#3f5f4b]">
@@ -410,7 +413,6 @@ export function AnalyticsView({ lancamentos, categorias, onBack }: AnalyticsView
             </ResponsiveContainer>
           </div>
 
-          {/* Bottom legend bar matching screenshot */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/80 px-4 py-2.5 text-xs font-semibold text-[#123524]">
             <span className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-sm bg-[#123524]" />

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, ChevronLeft, Trash2 } from 'lucide-react'
+import { calculateInstallments } from '../data/repository'
 import {
   Categoria,
   Conta,
@@ -11,8 +12,9 @@ import {
   Tag,
   TipoLancamento,
 } from '../types/finance'
-import { todayIso } from '../utils/dates'
-import { parseCurrencyInput } from '../utils/format'
+import { DEFAULT_CATEGORY_ICON } from '../utils/categoryIcons'
+import { formatDateBR, monthKeyFromIso, todayIso } from '../utils/dates'
+import { formatCurrency, formatShortMonthLabel, parseCurrencyInput } from '../utils/format'
 import { CustomDatePicker } from './ui/CustomDatePicker'
 import { CustomSelect } from './ui/CustomSelect'
 
@@ -47,6 +49,8 @@ export function LancamentoModal({
   const [dataLancamento, setDataLancamento] = useState(todayIso())
   const [ehFixo, setEhFixo] = useState(false)
   const [frequencia, setFrequencia] = useState<FrequenciaFixo>('mensal')
+  const [ehParcelado, setEhParcelado] = useState(false)
+  const [parcelasText, setParcelasText] = useState('2')
   const [categoriaId, setCategoriaId] = useState('')
   const [tagId, setTagId] = useState('')
   const [contaId, setContaId] = useState('')
@@ -87,6 +91,8 @@ export function LancamentoModal({
       setDataLancamento(editing.data_lancamento)
       setEhFixo(editing.eh_fixo)
       setFrequencia(editing.frequencia ?? 'mensal')
+      setEhParcelado(false)
+      setParcelasText('2')
       setCategoriaId(editing.categoria_id)
       setTagId(editing.tag_id ?? '')
       setContaId(editing.conta_id)
@@ -97,6 +103,8 @@ export function LancamentoModal({
       setDataLancamento(todayIso())
       setEhFixo(false)
       setFrequencia('mensal')
+      setEhParcelado(false)
+      setParcelasText('2')
       const firstCat = categorias.find((c) => c.tipo === initialTipo && c.ativa)
       setCategoriaId(firstCat?.id ?? '')
       setTagId('')
@@ -131,6 +139,35 @@ export function LancamentoModal({
     }
   }, [open])
 
+  const parsedParcelas = Number.parseInt(parcelasText, 10)
+  const parcelasValido =
+    Number.isFinite(parsedParcelas) && parsedParcelas >= 2 && parsedParcelas <= 120
+
+  const installmentPreview = useMemo(() => {
+    if (editing || !ehParcelado || ehFixo) return null
+    const valor = parseCurrencyInput(valorText)
+    if (!Number.isFinite(valor) || valor <= 0) return null
+    if (!Number.isFinite(parsedParcelas) || parsedParcelas < 2 || parsedParcelas > 120) return null
+
+    const schedule = calculateInstallments(valor, dataLancamento, parsedParcelas)
+    if (schedule.length === 0) return null
+
+    const first = schedule[0]
+    const last = schedule[schedule.length - 1]
+    const lastMonthKey = monthKeyFromIso(last.data)
+    const lastLabel = `${formatShortMonthLabel(lastMonthKey, false)}/${lastMonthKey.slice(0, 4)}`
+
+    return {
+      count: schedule.length,
+      firstValue: first.valor,
+      regularValue: last.valor,
+      lastLabel,
+      firstDateBR: formatDateBR(first.data),
+      lastDateBR: formatDateBR(last.data),
+      allEqual: first.valor === last.valor,
+    }
+  }, [editing, ehParcelado, ehFixo, valorText, parsedParcelas, dataLancamento])
+
   const showAdjustFutureCheckbox =
     Boolean(editing) &&
     editing!.eh_fixo &&
@@ -161,6 +198,16 @@ export function LancamentoModal({
       setError('Selecione uma conta (ou crie em Ajustes).')
       return
     }
+    if (!editing && ehParcelado && !ehFixo) {
+      if (!parcelasValido) {
+        setError('Informe um número de parcelas entre 2 e 120.')
+        return
+      }
+      if (Math.round(valor * 100) < parsedParcelas) {
+        setError('O valor total é pequeno demais para dividir nessa quantidade de parcelas.')
+        return
+      }
+    }
 
     setSaving(true)
     try {
@@ -172,6 +219,7 @@ export function LancamentoModal({
           data_lancamento: dataLancamento,
           eh_fixo: ehFixo,
           frequencia: ehFixo ? frequencia : null,
+          parcelas: !editing && !ehFixo && ehParcelado ? parsedParcelas : null,
           categoria_id: categoriaId,
           tag_id: tagId || null,
           conta_id: contaId,
@@ -227,7 +275,7 @@ export function LancamentoModal({
           </button>
         </div>
 
-        {/* Form body — clean 2-col desktop layout, no scrollbar needed on desktop */}
+        {/* Form body */}
         <form
           onSubmit={handleSubmit}
           className="overflow-y-auto overscroll-contain sm:overflow-visible px-5 pb-6 pt-1 sm:p-6 space-y-4"
@@ -265,7 +313,7 @@ export function LancamentoModal({
                 htmlFor="lanc-valor"
                 className="block text-[10px] font-bold tracking-widest text-[#6e8d77] uppercase"
               >
-                Valor · BRL
+                {!editing && ehParcelado ? 'Valor total · BRL' : 'Valor · BRL'}
               </label>
               <div className="mt-0.5 flex items-center justify-center sm:justify-start gap-1">
                 <span className="text-xl font-semibold text-[#7c9484]">R$</span>
@@ -299,10 +347,12 @@ export function LancamentoModal({
             </div>
           </div>
 
-          {/* 4. Data + 5. Lançamento fixo */}
+          {/* 4. Data + 5. Recorrência / Parcelamento */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
             <div>
-              <span className="mb-1.5 block text-xs font-semibold text-[#3f5f4b]">Data</span>
+              <span className="mb-1.5 block text-xs font-semibold text-[#3f5f4b]">
+                {!editing && ehParcelado ? 'Data da 1ª parcela' : 'Data'}
+              </span>
               <CustomDatePicker value={dataLancamento} onChange={setDataLancamento} />
               {showAdjustFutureCheckbox && (
                 <label className="mt-2.5 flex items-start gap-2.5 rounded-xl border border-[#d4f97a] bg-[#eef9d5] px-3 py-2 text-xs font-medium text-[#123524] cursor-pointer">
@@ -322,12 +372,17 @@ export function LancamentoModal({
                 Recorrência
               </span>
               <div className="space-y-2.5 rounded-2xl sm:rounded-xl border border-[#e0e8df] bg-white px-4 py-3">
+                {/* Lançamento fixo */}
                 <label className="flex items-center justify-between gap-2.5 cursor-pointer">
                   <span className="text-sm font-semibold text-[#102418]">Lançamento fixo</span>
                   <input
                     type="checkbox"
                     checked={ehFixo}
-                    onChange={(e) => setEhFixo(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      setEhFixo(checked)
+                      if (checked) setEhParcelado(false)
+                    }}
                     className="h-4.5 w-4.5 rounded accent-[#123524]"
                   />
                 </label>
@@ -353,6 +408,92 @@ export function LancamentoModal({
                     )}
                   </div>
                 )}
+
+                {/* Compra parcelada (somente na criação) */}
+                {!editing && (
+                  <div className="border-t border-[#eef3ed] pt-2.5 space-y-2.5">
+                    <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+                      <span className="text-sm font-semibold text-[#102418]">
+                        {tipo === 'gasto' ? 'Compra parcelada' : 'Lançamento parcelado'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={ehParcelado}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          setEhParcelado(checked)
+                          if (checked) setEhFixo(false)
+                        }}
+                        className="h-4.5 w-4.5 rounded accent-[#123524]"
+                      />
+                    </label>
+
+                    {ehParcelado && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <label
+                            htmlFor="lanc-parcelas"
+                            className="text-[11px] font-semibold text-[#5b7563]"
+                          >
+                            Quantidade de parcelas
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              id="lanc-parcelas"
+                              type="number"
+                              min={2}
+                              max={120}
+                              step={1}
+                              inputMode="numeric"
+                              value={parcelasText}
+                              onChange={(e) => setParcelasText(e.target.value)}
+                              className="w-20 rounded-xl border border-[#dce4dc] bg-[#f8faf8] px-3 py-1.5 text-center text-sm font-bold tabular-nums text-[#102418] outline-none focus:border-[#123524] focus:bg-white"
+                            />
+                            <span className="text-xs font-semibold text-[#5b7563]">x</span>
+                          </div>
+                        </div>
+
+                        {installmentPreview ? (
+                          <div className="rounded-xl border border-[#c5e878] bg-[#eef9d5] px-3 py-2 text-[11px] leading-relaxed text-[#123524]">
+                            {installmentPreview.allEqual ? (
+                              <p>
+                                Vai ficar{' '}
+                                <strong className="tabular-nums">
+                                  {formatCurrency(installmentPreview.regularValue)}
+                                </strong>{' '}
+                                por mês até <strong>{installmentPreview.lastLabel}</strong> (
+                                {installmentPreview.count} parcelas).
+                              </p>
+                            ) : (
+                              <p>
+                                Vai ficar{' '}
+                                <strong className="tabular-nums">
+                                  {formatCurrency(installmentPreview.regularValue)}
+                                </strong>{' '}
+                                por mês até <strong>{installmentPreview.lastLabel}</strong> (1ª parcela
+                                de{' '}
+                                <strong className="tabular-nums">
+                                  {formatCurrency(installmentPreview.firstValue)}
+                                </strong>{' '}
+                                com o ajuste de centavos).
+                              </p>
+                            )}
+                            <p className="mt-0.5 text-[10px] text-[#3f5f4b]">
+                              Todas entram como <strong>pendentes</strong> ({installmentPreview.firstDateBR}{' '}
+                              até {installmentPreview.lastDateBR}).
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-[#6e8d77]">
+                            {!parcelasValido
+                              ? 'Digite um número de parcelas entre 2 e 120.'
+                              : 'Informe o valor total para ver quanto fica por mês.'}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -369,6 +510,7 @@ export function LancamentoModal({
                   value: c.id,
                   label: c.nome + (!c.ativa ? ' (arquivada)' : ''),
                   color: c.cor,
+                  icon: c.icone || DEFAULT_CATEGORY_ICON,
                 }))}
               />
             </div>
@@ -470,7 +612,13 @@ export function LancamentoModal({
               disabled={saving}
               className="flex-1 sm:flex-none rounded-full sm:rounded-xl bg-[#123524] sm:bg-[#b6f47e] px-6 py-3 sm:py-2.5 text-sm sm:text-xs font-bold text-white sm:text-[#102418] shadow-xs transition hover:bg-[#194731] sm:hover:bg-[#a6ec68] disabled:opacity-60 cursor-pointer"
             >
-              {saving ? 'Salvando...' : editing ? 'Salvar alterações' : 'Lançar'}
+              {saving
+                ? 'Salvando...'
+                : editing
+                  ? 'Salvar alterações'
+                  : ehParcelado && parcelasValido
+                    ? `Lançar (${parsedParcelas}x)`
+                    : 'Lançar'}
             </button>
           </div>
         </form>

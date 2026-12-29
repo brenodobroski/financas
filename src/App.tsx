@@ -94,7 +94,7 @@ export function App() {
     void refreshData()
   }, [authReady, userId, refreshData])
 
-  // Due pending fixed items (data_lancamento <= today)
+  // Due pending fixed/installment items (data_lancamento <= today)
   const pendingDueItems = useMemo(() => {
     const today = todayIso()
     return lancamentos
@@ -172,7 +172,13 @@ export function App() {
     await refreshData()
   }
 
-  async function handleSaveCategoria(input: { id?: string; nome: string; tipo: TipoLancamento; cor?: string | null }) {
+  async function handleSaveCategoria(input: {
+    id?: string
+    nome: string
+    tipo: TipoLancamento
+    cor?: string | null
+    icone?: string | null
+  }) {
     if (!userId) return
     await saveCategoria(userId, input)
     await refreshData()

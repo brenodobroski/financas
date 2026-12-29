@@ -96,7 +96,7 @@ export function CustomDatePicker({
       cells.push({ iso: formatIsoDate(viewYear, viewMonth, d), day: d, inMonth: true })
     }
 
-    // Next month leading days to fill 6x7 grid cleanly (or last complete week)
+    // Next month leading days to complete week
     const nextMonthTotal = viewYear * 12 + (viewMonth - 1) + 1
     const nextYear = Math.floor(nextMonthTotal / 12)
     const nextMonth = (nextMonthTotal % 12) + 1
@@ -111,9 +111,7 @@ export function CustomDatePicker({
 
   const formattedLabel = useMemo(() => {
     if (!value) return placeholder
-    const { year, month, day } = parseIsoDate(value)
-    const shortMonth = MONTHS_PT[month - 1].slice(0, 3).toLowerCase()
-    return `${String(day).padStart(2, '0')} ${shortMonth} ${year} (${formatDateBR(value)})`
+    return formatDateBR(value)
   }, [value, placeholder])
 
   return (
@@ -127,8 +125,8 @@ export function CustomDatePicker({
             : 'rounded-2xl px-4 py-3 text-sm font-medium text-[#123524]'
         }`}
       >
-        <span className={value ? 'text-[#123524]' : 'text-[#7c9484]'}>
-          {variant === 'compact' && value ? formatDateBR(value) : formattedLabel}
+        <span className={`tabular-nums ${value ? 'text-[#123524]' : 'text-[#7c9484]'}`}>
+          {formattedLabel}
         </span>
         <Calendar className="h-4 w-4 shrink-0 text-[#5c7a66]" />
       </button>

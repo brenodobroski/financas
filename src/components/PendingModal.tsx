@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, CalendarClock, CheckCircle2, X } from 'lucide-react'
 import { Categoria, Conta, FREQUENCIA_LABELS, Lancamento } from '../types/finance'
+import { CategoryIcon } from '../utils/categoryIcons'
 import { addDaysIso, formatDateBR, todayIso } from '../utils/dates'
 import { formatCurrency } from '../utils/format'
 import { CustomDatePicker } from './ui/CustomDatePicker'
@@ -56,7 +57,7 @@ export function PendingModal({
   if (!isVisible) return null
 
   const contaMap = new Map(contas.map((c) => [c.id, c.nome]))
-  const catMap = new Map(categorias.map((c) => [c.id, c.nome]))
+  const catMap = new Map(categorias.map((c) => [c.id, c]))
   const today = todayIso()
 
   function startPostpone(item: Lancamento) {
@@ -124,6 +125,7 @@ export function PendingModal({
             const isEntrada = item.tipo === 'entrada'
             const isPostponing = postponingId === item.id
             const isBusy = busyId === item.id
+            const cat = catMap.get(item.categoria_id)
             const showAdjustCheckbox =
               item.eh_fixo && (item.frequencia === 'mensal' || item.frequencia === 'semanal')
 
@@ -133,29 +135,37 @@ export function PendingModal({
                 className="rounded-[24px] border border-[#e0e8df] bg-white p-4 shadow-[0_4px_14px_rgba(18,53,36,0.04)] space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          isEntrada
-                            ? 'bg-[#d4f97a] text-[#123524]'
-                            : 'bg-[#e9efe8] text-[#123524]'
-                        }`}
-                      >
-                        {isEntrada ? 'Entrada' : 'Gasto'}
-                      </span>
-                      {item.frequencia && (
-                        <span className="rounded-full bg-[#f3f7f2] px-2.5 py-0.5 text-[10px] font-semibold text-[#5b7563]">
-                          {FREQUENCIA_LABELS[item.frequencia]}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-xs"
+                      style={{ backgroundColor: cat?.cor || '#123524' }}
+                    >
+                      <CategoryIcon name={cat?.icone} className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            isEntrada
+                              ? 'bg-[#d4f97a] text-[#123524]'
+                              : 'bg-[#e9efe8] text-[#123524]'
+                          }`}
+                        >
+                          {isEntrada ? 'Entrada' : 'Gasto'}
                         </span>
-                      )}
+                        {item.frequencia && (
+                          <span className="rounded-full bg-[#f3f7f2] px-2.5 py-0.5 text-[10px] font-semibold text-[#5b7563]">
+                            {FREQUENCIA_LABELS[item.frequencia]}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-1.5 text-sm font-bold text-[#123524]">{item.descricao}</h3>
+                      <p className="text-xs text-[#6e8d77]">
+                        {cat?.nome ?? 'Categoria'} ·{' '}
+                        {contaMap.get(item.conta_id) ?? 'Conta'} ·{' '}
+                        <strong className="text-[#123524]">{formatDateBR(item.data_lancamento)}</strong>
+                      </p>
                     </div>
-                    <h3 className="mt-1.5 text-sm font-bold text-[#123524]">{item.descricao}</h3>
-                    <p className="text-xs text-[#6e8d77]">
-                      {catMap.get(item.categoria_id) ?? 'Categoria'} ·{' '}
-                      {contaMap.get(item.conta_id) ?? 'Conta'} ·{' '}
-                      <strong className="text-[#123524]">{formatDateBR(item.data_lancamento)}</strong>
-                    </p>
                   </div>
                   <span
                     className={`shrink-0 text-base font-bold tabular-nums ${

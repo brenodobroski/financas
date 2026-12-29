@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { Categoria, Conta, FREQUENCIA_LABELS, Lancamento, Tag } from '../types/finance'
+import { CategoryIcon, DEFAULT_CATEGORY_ICON } from '../utils/categoryIcons'
 import { formatDateBR, monthKeyFromIso, todayIso } from '../utils/dates'
 import { formatCurrency } from '../utils/format'
 import { CustomMonthPicker } from './ui/CustomMonthPicker'
@@ -172,6 +173,7 @@ export function LancamentosView({
               value: c.id,
               label: c.nome,
               color: c.cor,
+              icon: c.icone || DEFAULT_CATEGORY_ICON,
             })),
           ]}
         />
@@ -271,7 +273,9 @@ export function LancamentosView({
                             backgroundColor: cat?.cor || (isEntrada ? '#123524' : '#ef4444'),
                           }}
                         >
-                          {isEntrada ? (
+                          {cat ? (
+                            <CategoryIcon name={cat.icone} className="h-5 w-5" />
+                          ) : isEntrada ? (
                             <ArrowUpRight className="h-5 w-5" />
                           ) : (
                             <ArrowDownLeft className="h-5 w-5" />
