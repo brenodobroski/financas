@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Bell, CalendarClock, CheckCircle2, X } from 'lucide-react'
 import { Categoria, Conta, FREQUENCIA_LABELS, Lancamento } from '../types/finance'
 import { addDaysIso, formatDateBR, todayIso } from '../utils/dates'
@@ -30,7 +31,29 @@ export function PendingModal({
   const [adjustFuture, setAdjustFuture] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  if (!open || items.length === 0) return null
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const isVisible = open && items.length > 0
+
+  // Evita rolagem da tela de trás ao arrastar sobre o fundo com blur no mobile (iOS Safari)
+  useEffect(() => {
+    if (!isVisible) return
+    const backdrop = backdropRef.current
+    if (!backdrop) return
+
+    function handleTouchMove(e: TouchEvent) {
+      if (!dialogRef.current?.contains(e.target as Node)) {
+        e.preventDefault()
+      }
+    }
+
+    backdrop.addEventListener('touchmove', handleTouchMove, { passive: false })
+    return () => {
+      backdrop.removeEventListener('touchmove', handleTouchMove)
+    }
+  }, [isVisible])
+
+  if (!isVisible) return null
 
   const contaMap = new Map(contas.map((c) => [c.id, c.nome]))
   const catMap = new Map(categorias.map((c) => [c.id, c.nome]))
@@ -65,9 +88,15 @@ export function PendingModal({
     }
   }
 
-  return (
-    <div className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#0a2016]/55 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div className="animate-scale-in flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-[28px] bg-[#f3f7f2] shadow-2xl sm:rounded-[28px]">
+  return createPortal(
+    <div
+      ref={backdropRef}
+      className="animate-backdrop-in fixed inset-0 z-[100] flex items-end justify-center overflow-hidden overscroll-none bg-[#0a2016]/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        className="animate-scale-in flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-[28px] bg-[#f3f7f2] shadow-2xl sm:rounded-[28px]"
+      >
         <div className="flex items-center justify-between px-5 pt-5 pb-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d4f97a] text-[#123524]">
@@ -90,7 +119,7 @@ export function PendingModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-5 pb-6 space-y-3">
+        <div className="overflow-y-auto overscroll-contain px-5 pb-6 space-y-3">
           {items.map((item) => {
             const isEntrada = item.tipo === 'entrada'
             const isPostponing = postponingId === item.id
@@ -246,6 +275,7 @@ export function PendingModal({
           })}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

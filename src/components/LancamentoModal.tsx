@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckCircle2, ChevronLeft, Trash2 } from 'lucide-react'
 import {
   Categoria,
@@ -52,6 +53,9 @@ export function LancamentoModal({
   const [ajustarDataBase, setAjustarDataBase] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const categoriasDoTipo = useMemo(
     () =>
@@ -109,6 +113,24 @@ export function LancamentoModal({
     }
   }, [tipo, categoriasDoTipo, categoriaId, open])
 
+  // Evita rolagem da tela de trás ao arrastar sobre o fundo com blur no mobile (iOS Safari)
+  useEffect(() => {
+    if (!open) return
+    const backdrop = backdropRef.current
+    if (!backdrop) return
+
+    function handleTouchMove(e: TouchEvent) {
+      if (!dialogRef.current?.contains(e.target as Node)) {
+        e.preventDefault()
+      }
+    }
+
+    backdrop.addEventListener('touchmove', handleTouchMove, { passive: false })
+    return () => {
+      backdrop.removeEventListener('touchmove', handleTouchMove)
+    }
+  }, [open])
+
   const showAdjustFutureCheckbox =
     Boolean(editing) &&
     editing!.eh_fixo &&
@@ -165,9 +187,15 @@ export function LancamentoModal({
     }
   }
 
-  return (
-    <div className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#0a2016]/45 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div className="animate-scale-in flex max-h-[92vh] w-full max-w-md sm:max-w-2xl flex-col rounded-t-[28px] bg-[#f3f7f2] sm:rounded-2xl sm:bg-white sm:border sm:border-[#e4ece4] shadow-2xl">
+  return createPortal(
+    <div
+      ref={backdropRef}
+      className="animate-backdrop-in fixed inset-0 z-[100] flex items-end justify-center overflow-hidden overscroll-none bg-[#0a2016]/45 backdrop-blur-[2px] sm:items-center sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        className="animate-scale-in flex max-h-[92vh] w-full max-w-md sm:max-w-2xl flex-col rounded-t-[28px] bg-[#f3f7f2] sm:rounded-2xl sm:bg-white sm:border sm:border-[#e4ece4] shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 sm:px-6 sm:py-4 sm:border-b sm:border-[#eef2ee]">
           <div className="flex items-center gap-3">
@@ -202,7 +230,7 @@ export function LancamentoModal({
         {/* Form body — clean 2-col desktop layout, no scrollbar needed on desktop */}
         <form
           onSubmit={handleSubmit}
-          className="overflow-y-auto sm:overflow-visible px-5 pb-6 pt-1 sm:p-6 space-y-4"
+          className="overflow-y-auto overscroll-contain sm:overflow-visible px-5 pb-6 pt-1 sm:p-6 space-y-4"
         >
           {/* 1. Tipo: Gasto ou Entrada */}
           <div className="grid grid-cols-2 rounded-full sm:rounded-xl bg-[#e5ede4] sm:bg-[#f2f6f2] p-1 sm:max-w-xs">
@@ -447,6 +475,7 @@ export function LancamentoModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

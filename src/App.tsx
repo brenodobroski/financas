@@ -111,6 +111,35 @@ export function App() {
     }
   }, [loading, pendingDueItems.length])
 
+  // Lock background page scroll while any modal is open
+  const isAnyModalOpen =
+    authReady &&
+    (!isSupabaseConfigured || Boolean(session)) &&
+    (modalOpen || (pendingModalOpen && pendingDueItems.length > 0))
+
+  useEffect(() => {
+    if (!isAnyModalOpen) return
+
+    const html = document.documentElement
+    const body = document.body
+    const prevHtmlOverflow = html.style.overflow
+    const prevHtmlOverscroll = html.style.overscrollBehavior
+    const prevBodyOverflow = body.style.overflow
+    const prevBodyOverscroll = body.style.overscrollBehavior
+
+    html.style.overflow = 'hidden'
+    html.style.overscrollBehavior = 'none'
+    body.style.overflow = 'hidden'
+    body.style.overscrollBehavior = 'none'
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow
+      html.style.overscrollBehavior = prevHtmlOverscroll
+      body.style.overflow = prevBodyOverflow
+      body.style.overscrollBehavior = prevBodyOverscroll
+    }
+  }, [isAnyModalOpen])
+
   // Handlers
   async function handleSaveLancamento(input: LancamentoInput, editingItem?: Lancamento) {
     if (!userId) return
@@ -168,130 +197,132 @@ export function App() {
   }
 
   return (
-    <Layout
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      onNewLancamento={(tipo = 'gasto') => {
-        setEditing(null)
-        setInitialTipo(tipo)
-        setModalOpen(true)
-      }}
-      pendingDueCount={pendingDueItems.length}
-      onOpenPendingModal={() => setPendingModalOpen(true)}
-      isDemoMode={!isSupabaseConfigured}
-      globalSearch={globalSearch}
-      onGlobalSearchChange={setGlobalSearch}
-      onSignOut={
-        isSupabaseConfigured && supabase
-          ? () => {
-              void supabase!.auth.signOut()
-            }
-          : undefined
-      }
-    >
-      {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+    <>
+      <Layout
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onNewLancamento={(tipo = 'gasto') => {
+          setEditing(null)
+          setInitialTipo(tipo)
+          setModalOpen(true)
+        }}
+        pendingDueCount={pendingDueItems.length}
+        onOpenPendingModal={() => setPendingModalOpen(true)}
+        isDemoMode={!isSupabaseConfigured}
+        globalSearch={globalSearch}
+        onGlobalSearchChange={setGlobalSearch}
+        onSignOut={
+          isSupabaseConfigured && supabase
+            ? () => {
+                void supabase!.auth.signOut()
+              }
+            : undefined
+        }
+      >
+        {error && (
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
 
-      {loading && lancamentos.length === 0 && contas.length === 0 ? (
-        <div className="py-16 text-center text-sm text-slate-500">Carregando seus dados...</div>
-      ) : activeTab === 'inicio' ? (
-        <DashboardView
-          contas={contas}
-          categorias={categorias}
-          lancamentos={lancamentos}
-          pendingDueCount={pendingDueItems.length}
-          onOpenPendingModal={() => setPendingModalOpen(true)}
-          onOpenAtividade={() => setActiveTab('lancamentos')}
-          onEditLancamento={(item) => {
-            setEditing(item)
-            setModalOpen(true)
-          }}
-          onConfirmLancamento={handleConfirmLancamento}
-          onNewLancamento={(tipo = 'gasto') => {
-            setEditing(null)
-            setInitialTipo(tipo)
-            setModalOpen(true)
-          }}
-        />
-      ) : activeTab === 'analytics' ? (
-        <AnalyticsView
-          lancamentos={lancamentos}
-          categorias={categorias}
-          onBack={() => setActiveTab('inicio')}
-        />
-      ) : activeTab === 'lancamentos' ? (
-        <LancamentosView
-          lancamentos={lancamentos}
-          contas={contas}
-          categorias={categorias}
-          tags={tags}
-          search={globalSearch}
-          onSearchChange={setGlobalSearch}
-          onNew={() => {
-            setEditing(null)
-            setInitialTipo('gasto')
-            setModalOpen(true)
-          }}
-          onEdit={(item) => {
-            setEditing(item)
-            setModalOpen(true)
-          }}
-          onConfirm={handleConfirmLancamento}
-        />
-      ) : (
-        <ConfiguracoesView
-          contas={contas}
-          categorias={categorias}
-          tags={tags}
-          lancamentos={lancamentos}
-          isDemoMode={!isSupabaseConfigured}
-          userEmail={session?.user?.email ?? null}
-          onSaveConta={handleSaveConta}
-          onToggleContaAtiva={async (id, ativa) => {
-            await toggleContaAtiva(id, ativa)
-            await refreshData()
-          }}
-          onSaveCategoria={handleSaveCategoria}
-          onToggleCategoriaAtiva={async (id, ativa) => {
-            await toggleCategoriaAtiva(id, ativa)
-            await refreshData()
-          }}
-          onSaveTag={handleSaveTag}
-          onToggleTagAtiva={async (id, ativa) => {
-            await toggleTagAtiva(id, ativa)
-            await refreshData()
-          }}
-          onSavePushSubscription={async (keys) => {
-            if (!userId) return
-            await savePushSubscription(userId, keys)
-          }}
-          onRemovePushSubscription={async (endpoint) => {
-            await removePushSubscription(endpoint)
-          }}
-          onSignOut={
-            isSupabaseConfigured && supabase
-              ? async () => {
-                  await supabase!.auth.signOut()
-                }
-              : undefined
-          }
-          onResetDemo={
-            !isSupabaseConfigured
-              ? () => {
-                  const seed = resetLocalDemoData()
-                  setContas(seed.contas)
-                  setCategorias(seed.categorias)
-                  setTags(seed.tags)
-                  setLancamentos(seed.lancamentos)
-                  autoOpenedPendingRef.current = false
-                }
-              : undefined
-          }
-        />
-      )}
+        {loading && lancamentos.length === 0 && contas.length === 0 ? (
+          <div className="py-16 text-center text-sm text-slate-500">Carregando seus dados...</div>
+        ) : activeTab === 'inicio' ? (
+          <DashboardView
+            contas={contas}
+            categorias={categorias}
+            lancamentos={lancamentos}
+            pendingDueCount={pendingDueItems.length}
+            onOpenPendingModal={() => setPendingModalOpen(true)}
+            onOpenAtividade={() => setActiveTab('lancamentos')}
+            onEditLancamento={(item) => {
+              setEditing(item)
+              setModalOpen(true)
+            }}
+            onConfirmLancamento={handleConfirmLancamento}
+            onNewLancamento={(tipo = 'gasto') => {
+              setEditing(null)
+              setInitialTipo(tipo)
+              setModalOpen(true)
+            }}
+          />
+        ) : activeTab === 'analytics' ? (
+          <AnalyticsView
+            lancamentos={lancamentos}
+            categorias={categorias}
+            onBack={() => setActiveTab('inicio')}
+          />
+        ) : activeTab === 'lancamentos' ? (
+          <LancamentosView
+            lancamentos={lancamentos}
+            contas={contas}
+            categorias={categorias}
+            tags={tags}
+            search={globalSearch}
+            onSearchChange={setGlobalSearch}
+            onNew={() => {
+              setEditing(null)
+              setInitialTipo('gasto')
+              setModalOpen(true)
+            }}
+            onEdit={(item) => {
+              setEditing(item)
+              setModalOpen(true)
+            }}
+            onConfirm={handleConfirmLancamento}
+          />
+        ) : (
+          <ConfiguracoesView
+            contas={contas}
+            categorias={categorias}
+            tags={tags}
+            lancamentos={lancamentos}
+            isDemoMode={!isSupabaseConfigured}
+            userEmail={session?.user?.email ?? null}
+            onSaveConta={handleSaveConta}
+            onToggleContaAtiva={async (id, ativa) => {
+              await toggleContaAtiva(id, ativa)
+              await refreshData()
+            }}
+            onSaveCategoria={handleSaveCategoria}
+            onToggleCategoriaAtiva={async (id, ativa) => {
+              await toggleCategoriaAtiva(id, ativa)
+              await refreshData()
+            }}
+            onSaveTag={handleSaveTag}
+            onToggleTagAtiva={async (id, ativa) => {
+              await toggleTagAtiva(id, ativa)
+              await refreshData()
+            }}
+            onSavePushSubscription={async (keys) => {
+              if (!userId) return
+              await savePushSubscription(userId, keys)
+            }}
+            onRemovePushSubscription={async (endpoint) => {
+              await removePushSubscription(endpoint)
+            }}
+            onSignOut={
+              isSupabaseConfigured && supabase
+                ? async () => {
+                    await supabase!.auth.signOut()
+                  }
+                : undefined
+            }
+            onResetDemo={
+              !isSupabaseConfigured
+                ? () => {
+                    const seed = resetLocalDemoData()
+                    setContas(seed.contas)
+                    setCategorias(seed.categorias)
+                    setTags(seed.tags)
+                    setLancamentos(seed.lancamentos)
+                    autoOpenedPendingRef.current = false
+                  }
+                : undefined
+            }
+          />
+        )}
+      </Layout>
 
       <LancamentoModal
         open={modalOpen}
@@ -318,7 +349,7 @@ export function App() {
         onConfirm={handleConfirmLancamento}
         onPostpone={handlePostponeLancamento}
       />
-    </Layout>
+    </>
   )
 }
 
