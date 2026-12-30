@@ -1,45 +1,49 @@
-import { App as CapApp } from '@capacitor/app'
-import { Capacitor } from '@capacitor/core'
+import { App as CapacitorApp } from '@capacitor/app'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import type { TipoLancamento } from '../types/finance'
+
+export type StatusBarAppearance = 'dark-bg' | 'light-bg'
 
 export type WidgetAction =
   | { type: 'novo'; tipo: TipoLancamento }
   | { type: 'pendencias' }
 
-interface ListenerHandle {
-  remove: () => Promise<void>
+export interface WidgetSummaryPayload {
+  saldoVal: string
+  saldoDelta: string
+  saldoTone: 'up' | 'down' | 'neutral'
+  entradasVal: string
+  entradasDelta: string
+  entradasTone: 'up' | 'down' | 'neutral'
+  saidasVal: string
+  saidasDelta: string
+  saidasTone: 'up' | 'down' | 'neutral'
 }
 
-export interface NativeListenerHandlers {
-  /** Retorne true se o app consumiu o "Voltar" (fechou modal ou voltou de aba). */
-  onBackButton: () => boolean
-  onWidgetAction: (action: WidgetAction) => void
+interface WidgetBridgeNativePlugin {
+  updateSummary(options: WidgetSummaryPayload): Promise<void>
+  consumePendingAction(): Promise<{ tipo?: string | null }>
+  addListener(
+    eventName: 'widgetAction',
+    listenerFunc: (data: { tipo?: string | null }) => void,
+  ): Promise<PluginListenerHandle>
 }
+
+const WidgetBridge = registerPlugin<WidgetBridgeNativePlugin>('WidgetBridge')
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
 }
 
-export function parseWidgetAction(rawUrl: string): WidgetAction | null {
+export async function setStatusBarAppearance(mode: StatusBarAppearance): Promise<void> {
+  if (!isNativeAndroid()) return
   try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'financas:') return null
-
-    const target = (parsed.hostname || parsed.pathname.replace(/^\/+/, '')).toLowerCase()
-    if (target === 'novo') {
-      const tipo = parsed.searchParams.get('tipo')
-      return {
-        type: 'novo',
-        tipo: tipo === 'entrada' ? 'entrada' : 'gasto',
-      }
-    }
-    if (target === 'pendencias') {
-      return { type: 'pendencias' }
-    }
-    return null
+    const isDarkBg = mode === 'dark-bg'
+    await StatusBar.setBackgroundColor({ color: isDarkBg ? '#123524' : '#f3f7f2' })
+    await StatusBar.setStyle({ style: isDarkBg ? Style.Dark : Style.Light })
   } catch {
-    return null
+    // Ignora se o plugin não estiver disponível
   }
 }
 
@@ -47,80 +51,113 @@ export async function configureNativeStatusBar(): Promise<void> {
   if (!isNativeAndroid()) return
   try {
     await StatusBar.setOverlaysWebView({ overlay: false })
+    await setStatusBarAppearance('light-bg')
   } catch {
-    // Em versões do Android com edge-to-edge obrigatório, o espaçamento vem do CSS (safe-area)
+    // Ignora se o plugin não estiver disponível
   }
-  await setStatusBarAppearance('dark-bg')
 }
 
-export async function setStatusBarAppearance(variant: 'dark-bg' | 'light-bg'): Promise<void> {
+export function exitNativeApp(): void {
+  if (!isNativeAndroid()) return
+  void CapacitorApp.exitApp()
+}
+
+export async function syncWidgetSummary(payload: WidgetSummaryPayload): Promise<void> {
   if (!isNativeAndroid()) return
   try {
-    await StatusBar.setStyle({
-      style: variant === 'dark-bg' ? Style.Dark : Style.Light,
-    })
+    await WidgetBridge.updateSummary(payload)
   } catch {
-    // Ignora caso o WebView ainda não esteja pronto
-  }
-  try {
-    await StatusBar.setBackgroundColor({
-      color: variant === 'dark-bg' ? '#0e2d1e' : '#f6f8f6',
-    })
-  } catch {
-    // Ignorado em Android 15+ (edge-to-edge); a faixa CSS em Layout.tsx cobre o fundo
+    // Ignora caso o plugin nativo ainda não tenha sido recompilado no APK
   }
 }
 
-export function setupNativeListeners(handlers: NativeListenerHandlers): () => void {
-  if (!isNativeAndroid()) {
+function parseWidgetUrl(url: string): WidgetAction | null {
+  try {
+    const parsed = new URL(url)
+    const target = (parsed.hostname || parsed.pathname.replace(/^\/+/, '')).toLowerCase()
+    if (target.includes('pendencias')) {
+      return { type: 'pendencias' }
+    }
+    if (target.includes('novo') || target.includes('widget')) {
+      const tipoParam = parsed.searchParams.get('tipo') || target
+      if (tipoParam.includes('entrada') || tipoParam.includes('ganho')) {
+        return { type: 'novo', tipo: 'entrada' }
+      }
+      return { type: 'novo', tipo: 'gasto' }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function normalizeTipo(raw?: string | null): TipoLancamento | null {
+  if (raw === 'entrada' || raw === 'ganho') return 'entrada'
+  if (raw === 'gasto') return 'gasto'
+  return null
+}
+
+export function setupNativeListeners(handlers: {
+  onBackButton: () => boolean
+  onWidgetAction: (action: WidgetAction) => void
+}): () => void {
+  if (!Capacitor.isNativePlatform()) {
     return () => {}
   }
 
   let disposed = false
-  let receivedUrlEvent = false
-  const handles: ListenerHandle[] = []
+  const handles: PluginListenerHandle[] = []
 
-  const trackHandle = (promise: Promise<ListenerHandle>) => {
-    void promise.then((handle) => {
-      if (disposed) {
-        void handle.remove()
-      } else {
-        handles.push(handle)
-      }
-    })
+  const registerHandle = (promise: Promise<PluginListenerHandle>) => {
+    promise
+      .then((handle) => {
+        if (disposed) {
+          void handle.remove()
+        } else {
+          handles.push(handle)
+        }
+      })
+      .catch(() => {})
   }
 
-  trackHandle(
-    CapApp.addListener('backButton', () => {
+  registerHandle(
+    CapacitorApp.addListener('backButton', () => {
       const handled = handlers.onBackButton()
       if (!handled) {
-        void CapApp.exitApp()
+        void CapacitorApp.exitApp()
       }
     }),
   )
 
-  trackHandle(
-    CapApp.addListener('appUrlOpen', ({ url }) => {
-      receivedUrlEvent = true
-      const action = parseWidgetAction(url)
-      if (action) {
-        handlers.onWidgetAction(action)
-      }
+  registerHandle(
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      const action = parseWidgetUrl(url)
+      if (action) handlers.onWidgetAction(action)
     }),
   )
 
-  void CapApp.getLaunchUrl().then((launch) => {
-    if (disposed || receivedUrlEvent || !launch?.url) return
-    const action = parseWidgetAction(launch.url)
-    if (action) {
-      handlers.onWidgetAction(action)
-    }
-  })
+  if (isNativeAndroid()) {
+    registerHandle(
+      WidgetBridge.addListener('widgetAction', (data) => {
+        const tipo = normalizeTipo(data?.tipo)
+        if (tipo) handlers.onWidgetAction({ type: 'novo', tipo })
+      }),
+    )
+
+    // Captura ação pendente se o app foi aberto do zero pelo widget 2x1
+    WidgetBridge.consumePendingAction()
+      .then((res) => {
+        if (disposed) return
+        const tipo = normalizeTipo(res?.tipo)
+        if (tipo) handlers.onWidgetAction({ type: 'novo', tipo })
+      })
+      .catch(() => {})
+  }
 
   return () => {
     disposed = true
-    for (const handle of handles) {
-      void handle.remove()
+    for (const h of handles) {
+      void h.remove()
     }
   }
 }

@@ -4,4 +4,8 @@
     <string name="title_activity_main">Finance App</string>
     <string name="package_name">com.brenodobroski.financas</string>
     <string name="custom_url_scheme">com.brenodobroski.financas</string>
+    <string name="widget_summary_label">Resumo Financeiro (4x1)</string>
+    <string name="widget_summary_desc">Saldo atual, entradas e saídas do mês com variação</string>
+    <string name="widget_quick_actions_label">Ações Rápidas (2x1)</string>
+    <string name="widget_quick_actions_desc">Botões rápidos para lançar gasto ou ganho</string>
 </resources>

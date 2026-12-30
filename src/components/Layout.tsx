@@ -9,10 +9,11 @@ import {
   Search,
   Settings,
   Wallet,
+  Calculator
 } from 'lucide-react'
 import { setStatusBarAppearance } from '../utils/native'
 
-export type TabKey = 'inicio' | 'lancamentos' | 'analytics' | 'configuracoes'
+export type TabKey = 'inicio' | 'analytics' | 'simulador' | 'lancamentos' | 'configuracoes'
 
 interface LayoutProps {
   activeTab: TabKey
@@ -31,12 +32,14 @@ const MAIN_NAV: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'inicio', label: 'Início', icon: Home },
   { key: 'lancamentos', label: 'Lançamentos', icon: List },
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { key: 'simulador', label: 'Simulador', icon: Calculator },
 ]
 
 const PAGE_TITLES: Record<TabKey, string> = {
   inicio: 'Visão geral',
   lancamentos: 'Lançamentos',
   analytics: 'Analytics',
+  simulador: 'Simulador',
   configuracoes: 'Ajustes',
 }
 
@@ -47,6 +50,7 @@ const MOBILE_NAV_LEFT: { key: TabKey; label: string; icon: typeof Home }[] = [
 
 const MOBILE_NAV_RIGHT: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { key: 'simulador', label: 'Simulador', icon: Calculator },
   { key: 'configuracoes', label: 'Ajustes', icon: Settings },
 ]
 

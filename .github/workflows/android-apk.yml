@@ -66,26 +66,25 @@ jobs:
             exit 1
           fi
 
-          # Troque aqui se o fundo do seu icon.svg for outra cor (ex.: #9ef058)
-          BG_COLOR="#123524"
+          BG_COLOR="#9ef058"
+          ICON_STROKE="#123524"
           RES_DIR="android/app/src/main/res"
 
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
 
-          # 1) Renderiza o SVG em alta resolucao e centraliza na zona segura do icone adaptativo (72/108)
-          ICON_512="$RUNNER_TEMP/icon-512.png"
+          # 1) Foreground transparente com apenas a carteira centralizada na zona segura (108x108)
           FG_SVG="$RUNNER_TEMP/ic_launcher_foreground.svg"
-          rsvg-convert -w 512 -h 512 public/icon.svg -o "$ICON_512"
-
-          ICON_B64="$(base64 -w 0 "$ICON_512")"
           cat > "$FG_SVG" <<EOF
           <svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
-            <image x="18" y="18" width="72" height="72" href="data:image/png;base64,${ICON_B64}" />
+            <g transform="translate(27.75 28.8) scale(2.1)" fill="none" stroke="${ICON_STROKE}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+              <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+            </g>
           </svg>
           EOF
 
-          # 2) Gera os PNGs em todas as densidades e remove .webp antigos para evitar conflito
+          # 2) Gera PNGs em todas as densidades e remove .webp antigos para evitar conflito
           generate_density() {
             local density="$1"
             local icon_size="$2"
@@ -104,7 +103,7 @@ jobs:
           generate_density xxhdpi 144 324
           generate_density xxxhdpi 192 432
 
-          # 3) Configura o icone adaptativo (Android 8+) usando cor propria para nao duplicar recursos
+          # 3) Icone adaptativo (Android 8+)
           mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26"
           cat > "$RES_DIR/values/financas_icon_colors.xml" <<EOF
           <?xml version="1.0" encoding="utf-8"?>
@@ -122,7 +121,7 @@ jobs:
           EOF
 
           cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
-
+          
       - name: Dar permissao de execucao ao gradlew
         run: chmod +x android/gradlew
 

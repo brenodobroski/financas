@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import {
   Archive,
   Bell,
@@ -14,9 +14,9 @@ import {
 } from 'lucide-react'
 import { Categoria, COLOR_PRESETS, Conta, Lancamento, Tag, TipoLancamento } from '../types/finance'
 import {
-  CATEGORY_ICONS,
   CategoryIcon,
   DEFAULT_CATEGORY_ICON,
+  getCategoryIconsByTipo,
 } from '../utils/categoryIcons'
 import { exportBackupJson, exportLancamentosCsv } from '../utils/export'
 import { isNativeAndroid } from '../utils/native'
@@ -104,6 +104,8 @@ export function ConfiguracoesView({
 
   const [confirmResetOpen, setConfirmResetOpen] = useState(false)
 
+  const availableIcons = useMemo(() => getCategoryIconsByTipo(catTipo), [catTipo])
+
   useEffect(() => {
     if (nativeAndroid) return
     void getCurrentPushEndpoint().then(setPushEndpoint).catch(() => {})
@@ -121,7 +123,7 @@ export function ConfiguracoesView({
     })
     setCatEditingId(null)
     setCatNome('')
-    setCatIcone(DEFAULT_CATEGORY_ICON)
+    setCatIcone(catTipo === 'entrada' ? 'briefcase' : DEFAULT_CATEGORY_ICON)
   }
 
   async function submitTag(e: FormEvent) {
@@ -280,12 +282,19 @@ export function ConfiguracoesView({
                 required
                 value={catNome}
                 onChange={(e) => setCatNome(e.target.value)}
-                placeholder="Ex.: Alimentação"
+                placeholder={catTipo === 'entrada' ? 'Ex.: Salário, Dividendos' : 'Ex.: Padaria, Delivery'}
                 className="rounded-2xl border border-[#e0e8df] bg-white px-4 py-2.5 text-sm text-[#123524] outline-none focus:border-[#123524] sm:col-span-2"
               />
               <CustomSelect
                 value={catTipo}
-                onChange={(v) => setCatTipo(v as TipoLancamento)}
+                onChange={(v) => {
+                  const nextTipo = v as TipoLancamento
+                  setCatTipo(nextTipo)
+                  const nextList = getCategoryIconsByTipo(nextTipo)
+                  if (!nextList.some((opt) => opt.key === catIcone)) {
+                    setCatIcone(nextTipo === 'entrada' ? 'briefcase' : DEFAULT_CATEGORY_ICON)
+                  }
+                }}
                 variant="field"
                 buttonClassName="py-2.5"
                 options={[
@@ -316,11 +325,18 @@ export function ConfiguracoesView({
               </div>
             </div>
 
-            {/* Seletor de ícones */}
+            {/* Seletor de ícones dividido por tipo */}
             <div className="space-y-1.5">
-              <span className="block text-[11px] font-semibold text-[#5b7563]">Ícone</span>
-              <div className="grid grid-cols-7 gap-2 sm:grid-cols-10 md:grid-cols-12 max-h-44 overflow-y-auto rounded-2xl border border-[#e0e8df] bg-white p-2.5">
-                {CATEGORY_ICONS.map(({ key, label, icon: Icon }) => {
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-[11px] font-semibold text-[#5b7563]">
+                  Ícones de {catTipo === 'entrada' ? 'entrada' : 'gasto'}
+                </span>
+                <span className="text-[10px] font-semibold text-[#6e8d77]">
+                  {availableIcons.length} opções
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-2 sm:grid-cols-10 md:grid-cols-12 max-h-48 overflow-y-auto rounded-2xl border border-[#e0e8df] bg-white p-2.5">
+                {availableIcons.map(({ key, label, icon: Icon }) => {
                   const active = catIcone === key
                   return (
                     <button
@@ -350,7 +366,7 @@ export function ConfiguracoesView({
                   onClick={() => {
                     setCatEditingId(null)
                     setCatNome('')
-                    setCatIcone(DEFAULT_CATEGORY_ICON)
+                    setCatIcone(catTipo === 'entrada' ? 'briefcase' : DEFAULT_CATEGORY_ICON)
                   }}
                   className="rounded-full border border-[#d9e4d7] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b7563] cursor-pointer"
                 >

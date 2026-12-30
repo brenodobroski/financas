@@ -8,6 +8,8 @@ import { LancamentoModal } from './components/LancamentoModal'
 import { LancamentosView } from './components/LancamentosView'
 import { Layout, TabKey } from './components/Layout'
 import { PendingModal } from './components/PendingModal'
+import { SimuladorView } from './components/SimuladorView'
+import { ConfirmDialog } from './components/ui/ConfirmDialog'
 import {
   confirmLancamento,
   createLancamento,
@@ -27,16 +29,44 @@ import {
 } from './data/repository'
 import { isSupabaseConfigured, supabase } from './data/supabase'
 import { Categoria, Conta, Lancamento, LancamentoInput, Tag, TipoLancamento } from './types/finance'
-import { configureNativeStatusBar, setupNativeListeners, type WidgetAction } from './utils/native'
-import { todayIso } from './utils/dates'
+import {
+  configureNativeStatusBar,
+  exitNativeApp,
+  setupNativeListeners,
+  syncWidgetSummary,
+  type WidgetAction,
+} from './utils/native'
+import { daysInMonth, monthKeyFromIso, parseIsoDate, shiftMonthKey, todayIso } from './utils/dates'
+import { formatCurrency } from './utils/format'
 
 const DEMO_USER_ID = 'local-demo-user'
+
+function computeWidgetDelta(
+  current: number,
+  previous: number,
+  invertColors = false,
+): { text: string; tone: 'up' | 'down' | 'neutral' } {
+  if (previous === 0) {
+    if (current === 0) return { text: '0,0%', tone: 'neutral' }
+    return { text: 'Novo', tone: invertColors ? 'down' : 'up' }
+  }
+  const pct = ((current - previous) / Math.abs(previous)) * 100
+  if (Math.abs(pct) < 0.05) return { text: '0,0%', tone: 'neutral' }
+  const arrow = pct > 0 ? '▲' : '▼'
+  const sign = pct > 0 ? '+' : ''
+  const isGood = invertColors ? pct < 0 : pct > 0
+  return {
+    text: `${arrow} ${sign}${pct.toFixed(1).replace('.', ',')}%`,
+    tone: isGood ? 'up' : 'down',
+  }
+}
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured)
 
   const [activeTab, setActiveTab] = useState<TabKey>('inicio')
+  const tabHistoryRef = useRef<TabKey[]>(['inicio'])
   const [contas, setContas] = useState<Conta[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [tags, setTags] = useState<Tag[]>([])
@@ -49,10 +79,24 @@ export function App() {
   const [editing, setEditing] = useState<Lancamento | null>(null)
   const [initialTipo, setInitialTipo] = useState<TipoLancamento>('gasto')
   const [pendingModalOpen, setPendingModalOpen] = useState(false)
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false)
   const [globalSearch, setGlobalSearch] = useState('')
   const autoOpenedPendingRef = useRef(false)
 
   const userId = isSupabaseConfigured ? session?.user?.id ?? null : DEMO_USER_ID
+
+  const handleTabChange = useCallback((nextTab: TabKey) => {
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev
+      if (nextTab === 'inicio') {
+        tabHistoryRef.current = ['inicio']
+      } else {
+        const filtered = tabHistoryRef.current.filter((t) => t !== nextTab)
+        tabHistoryRef.current = [...filtered, nextTab]
+      }
+      return nextTab
+    })
+  }, [])
 
   // Supabase Auth listener
   useEffect(() => {
@@ -95,6 +139,60 @@ export function App() {
     void refreshData()
   }, [authReady, userId, refreshData])
 
+  // Sincroniza resumo com o widget Android 4x1 sempre que os dados atualizam
+  useEffect(() => {
+    if (!authReady || loading || !userId) return
+
+    const today = todayIso()
+    const currentMonthKey = monthKeyFromIso(today)
+    const prevMonthKey = shiftMonthKey(currentMonthKey, -1)
+    const { year: prevY, month: prevM } = parseIsoDate(`${prevMonthKey}-01`)
+    const lastDayPrevMonth = `${prevMonthKey}-${String(daysInMonth(prevY, prevM)).padStart(2, '0')}`
+
+    const saldoBase = contas.reduce((sum, c) => sum + c.saldo_inicial, 0)
+    let deltaAll = 0
+    let deltaPrevEnd = 0
+    let entradasMes = 0
+    let entradasMesAnt = 0
+    let saidasMes = 0
+    let saidasMesAnt = 0
+
+    for (const l of lancamentos) {
+      if (l.status !== 'confirmado') continue
+      const signed = l.tipo === 'entrada' ? l.valor : -l.valor
+      deltaAll += signed
+      if (l.data_lancamento <= lastDayPrevMonth) {
+        deltaPrevEnd += signed
+      }
+      const mk = monthKeyFromIso(l.data_lancamento)
+      if (mk === currentMonthKey) {
+        if (l.tipo === 'entrada') entradasMes += l.valor
+        else saidasMes += l.valor
+      } else if (mk === prevMonthKey) {
+        if (l.tipo === 'entrada') entradasMesAnt += l.valor
+        else saidasMesAnt += l.valor
+      }
+    }
+
+    const saldoAtual = saldoBase + deltaAll
+    const saldoPrev = saldoBase + deltaPrevEnd
+    const saldoD = computeWidgetDelta(saldoAtual, saldoPrev, false)
+    const entradasD = computeWidgetDelta(entradasMes, entradasMesAnt, false)
+    const saidasD = computeWidgetDelta(saidasMes, saidasMesAnt, true)
+
+    void syncWidgetSummary({
+      saldoVal: formatCurrency(saldoAtual),
+      saldoDelta: saldoD.text,
+      saldoTone: saldoD.tone,
+      entradasVal: formatCurrency(entradasMes),
+      entradasDelta: entradasD.text,
+      entradasTone: entradasD.tone,
+      saidasVal: formatCurrency(saidasMes),
+      saidasDelta: saidasD.text,
+      saidasTone: saidasD.tone,
+    })
+  }, [authReady, loading, userId, contas, lancamentos])
+
   // Due pending fixed/installment items (data_lancamento <= today)
   const pendingDueItems = useMemo(() => {
     const today = todayIso()
@@ -116,11 +214,13 @@ export function App() {
   const navStateRef = useRef({
     modalOpen,
     pendingModalOpen: pendingModalOpen && pendingDueItems.length > 0,
+    exitConfirmOpen,
     activeTab,
   })
   navStateRef.current = {
     modalOpen,
     pendingModalOpen: pendingModalOpen && pendingDueItems.length > 0,
+    exitConfirmOpen,
     activeTab,
   }
 
@@ -131,6 +231,19 @@ export function App() {
     return setupNativeListeners({
       onBackButton: () => {
         const state = navStateRef.current
+
+        if (state.exitConfirmOpen) {
+          setExitConfirmOpen(false)
+          return true
+        }
+
+        // Permite que diálogos/menus internos interceptem antes se quiserem
+        const backEvent = new CustomEvent('app:back-button', { cancelable: true })
+        window.dispatchEvent(backEvent)
+        if (backEvent.defaultPrevented) {
+          return true
+        }
+
         if (state.modalOpen) {
           setModalOpen(false)
           setEditing(null)
@@ -140,13 +253,24 @@ export function App() {
           setPendingModalOpen(false)
           return true
         }
+        if (tabHistoryRef.current.length > 1) {
+          tabHistoryRef.current.pop()
+          const previousTab = tabHistoryRef.current[tabHistoryRef.current.length - 1] ?? 'inicio'
+          setActiveTab(previousTab)
+          return true
+        }
         if (state.activeTab !== 'inicio') {
+          tabHistoryRef.current = ['inicio']
           setActiveTab('inicio')
           return true
         }
-        return false
+
+        // Não há mais para onde voltar: pergunta antes de sair
+        setExitConfirmOpen(true)
+        return true
       },
       onWidgetAction: (action: WidgetAction) => {
+        setExitConfirmOpen(false)
         if (action.type === 'novo') {
           setPendingModalOpen(false)
           setEditing(null)
@@ -165,7 +289,7 @@ export function App() {
   const isAnyModalOpen =
     authReady &&
     (!isSupabaseConfigured || Boolean(session)) &&
-    (modalOpen || (pendingModalOpen && pendingDueItems.length > 0))
+    (modalOpen || (pendingModalOpen && pendingDueItems.length > 0) || exitConfirmOpen)
 
   useEffect(() => {
     if (!isAnyModalOpen) return
@@ -256,7 +380,7 @@ export function App() {
     <>
       <Layout
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         onNewLancamento={(tipo = 'gasto') => {
           setEditing(null)
           setInitialTipo(tipo)
@@ -290,7 +414,7 @@ export function App() {
             lancamentos={lancamentos}
             pendingDueCount={pendingDueItems.length}
             onOpenPendingModal={() => setPendingModalOpen(true)}
-            onOpenAtividade={() => setActiveTab('lancamentos')}
+            onOpenAtividade={() => handleTabChange('lancamentos')}
             onEditLancamento={(item) => {
               setEditing(item)
               setModalOpen(true)
@@ -306,7 +430,14 @@ export function App() {
           <AnalyticsView
             lancamentos={lancamentos}
             categorias={categorias}
-            onBack={() => setActiveTab('inicio')}
+            onBack={() => handleTabChange('inicio')}
+          />
+        ) : activeTab === 'simulador' ? (
+          <SimuladorView
+            userId={userId ?? DEMO_USER_ID}
+            lancamentos={lancamentos}
+            categorias={categorias}
+            onBack={() => handleTabChange('inicio')}
           />
         ) : activeTab === 'lancamentos' ? (
           <LancamentosView
@@ -404,6 +535,20 @@ export function App() {
         categorias={categorias}
         onConfirm={handleConfirmLancamento}
         onPostpone={handlePostponeLancamento}
+      />
+
+      <ConfirmDialog
+        open={exitConfirmOpen}
+        title="Gostaria de fechar o app?"
+        description="Você pode continuar usando o app ou sair agora."
+        confirmLabel="Fechar app"
+        cancelLabel="Cancelar"
+        variant="danger"
+        onConfirm={() => {
+          setExitConfirmOpen(false)
+          exitNativeApp()
+        }}
+        onCancel={() => setExitConfirmOpen(false)}
       />
     </>
   )
