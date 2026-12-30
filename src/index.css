@@ -18,13 +18,21 @@
   html {
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
-    scrollbar-gutter: stable;
+    overscroll-behavior-y: none;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
 
   body {
     background-color: #f6f8f6;
     color: #102418;
+    min-height: 100dvh;
     overflow-x: clip;
+    overscroll-behavior-y: none;
   }
 }
 
@@ -58,8 +66,16 @@
   height: 0;
 }
 
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pb-safe-modal {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
 
 .tabular-nums {

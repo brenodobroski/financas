@@ -19,6 +19,7 @@ import {
   DEFAULT_CATEGORY_ICON,
 } from '../utils/categoryIcons'
 import { exportBackupJson, exportLancamentosCsv } from '../utils/export'
+import { isNativeAndroid } from '../utils/native'
 import {
   getCurrentPushEndpoint,
   isPushSupported,
@@ -26,6 +27,7 @@ import {
   unsubscribeWebPush,
 } from '../utils/push'
 import { parseCurrencyInput, formatCurrency } from '../utils/format'
+import { ConfirmDialog } from './ui/ConfirmDialog'
 import { CustomSelect } from './ui/CustomSelect'
 
 type SubTab = 'categorias' | 'tags' | 'contas'
@@ -73,6 +75,7 @@ export function ConfiguracoesView({
   onSignOut,
   onResetDemo,
 }: ConfiguracoesViewProps) {
+  const nativeAndroid = isNativeAndroid()
   const [subTab, setSubTab] = useState<SubTab>('categorias')
 
   const [catEditingId, setCatEditingId] = useState<string | null>(null)
@@ -95,9 +98,16 @@ export function ConfiguracoesView({
   const [pushErr, setPushErr] = useState<string | null>(null)
   const [pushBusy, setPushBusy] = useState(false)
 
+  const [exportBusy, setExportBusy] = useState<'csv' | 'json' | null>(null)
+  const [exportMsg, setExportMsg] = useState<string | null>(null)
+  const [exportErr, setExportErr] = useState<string | null>(null)
+
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+
   useEffect(() => {
+    if (nativeAndroid) return
     void getCurrentPushEndpoint().then(setPushEndpoint).catch(() => {})
-  }, [])
+  }, [nativeAndroid])
 
   async function submitCategoria(e: FormEvent) {
     e.preventDefault()
@@ -170,6 +180,42 @@ export function ConfiguracoesView({
       setPushErr(err instanceof Error ? err.message : 'Erro ao desativar notificações.')
     } finally {
       setPushBusy(false)
+    }
+  }
+
+  async function handleExportCsv() {
+    setExportBusy('csv')
+    setExportMsg(null)
+    setExportErr(null)
+    try {
+      const res = await exportLancamentosCsv(lancamentos, contas, categorias, tags)
+      if (res === 'shared') {
+        setExportMsg('CSV pronto no menu de compartilhamento.')
+      } else if (res === 'downloaded') {
+        setExportMsg('CSV baixado com sucesso.')
+      }
+    } catch (err) {
+      setExportErr(err instanceof Error ? err.message : 'Erro ao exportar CSV.')
+    } finally {
+      setExportBusy(null)
+    }
+  }
+
+  async function handleExportJson() {
+    setExportBusy('json')
+    setExportMsg(null)
+    setExportErr(null)
+    try {
+      const res = await exportBackupJson({ contas, categorias, tags, lancamentos })
+      if (res === 'shared') {
+        setExportMsg('Backup JSON pronto no menu de compartilhamento.')
+      } else if (res === 'downloaded') {
+        setExportMsg('Backup JSON baixado com sucesso.')
+      }
+    } catch (err) {
+      setExportErr(err instanceof Error ? err.message : 'Erro ao exportar JSON.')
+    } finally {
+      setExportBusy(null)
     }
   }
 
@@ -588,16 +634,20 @@ export function ConfiguracoesView({
         </section>
       )}
 
-      {/* Notificações Web Push */}
+      {/* Notificações */}
       <section className="rounded-[28px] border border-[#e0e8df] bg-white p-5 shadow-[0_6px_24px_rgba(18,53,36,0.04)] space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#123524]">Notificações (Web Push)</h3>
+            <h3 className="text-sm font-bold text-[#123524]">
+              {nativeAndroid ? 'Notificações' : 'Notificações (Web Push)'}
+            </h3>
             <p className="text-xs text-[#6e8d77]">
-              Receba avisos quando um lançamento fixo chegar na data.
+              {nativeAndroid
+                ? 'No app Android, as pendências vencidas abrem automaticamente ao entrar. Alertas em segundo plano entram na próxima versão.'
+                : 'Receba avisos quando um lançamento fixo chegar na data.'}
             </p>
           </div>
-          {isPushSupported() && (
+          {!nativeAndroid && isPushSupported() && (
             <button
               type="button"
               disabled={pushBusy}
@@ -613,7 +663,7 @@ export function ConfiguracoesView({
             </button>
           )}
         </div>
-        {!isPushSupported() && (
+        {!nativeAndroid && !isPushSupported() && (
           <p className="text-xs text-amber-700">Este navegador não suporta Web Push.</p>
         )}
         {pushMsg && <p className="text-xs font-semibold text-[#1c7c4a]">{pushMsg}</p>}
@@ -631,21 +681,25 @@ export function ConfiguracoesView({
         <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
-            onClick={() => exportLancamentosCsv(lancamentos, contas, categorias, tags)}
-            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
+            disabled={exportBusy !== null}
+            onClick={() => void handleExportCsv()}
+            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] disabled:opacity-60 cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            Exportar CSV
+            {exportBusy === 'csv' ? 'Exportando...' : 'Exportar CSV'}
           </button>
           <button
             type="button"
-            onClick={() => exportBackupJson({ contas, categorias, tags, lancamentos })}
-            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
+            disabled={exportBusy !== null}
+            onClick={() => void handleExportJson()}
+            className="flex items-center gap-2 rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2.5 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] disabled:opacity-60 cursor-pointer"
           >
             <Download className="h-4 w-4" />
-            Exportar JSON completo
+            {exportBusy === 'json' ? 'Exportando...' : 'Exportar JSON completo'}
           </button>
         </div>
+        {exportMsg && <p className="text-xs font-semibold text-[#1c7c4a]">{exportMsg}</p>}
+        {exportErr && <p className="text-xs font-semibold text-rose-700">{exportErr}</p>}
       </section>
 
       {/* Conta / Modo */}
@@ -664,11 +718,7 @@ export function ConfiguracoesView({
         {isDemoMode && onResetDemo && (
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm('Restaurar os dados de exemplo do modo local?')) {
-                onResetDemo()
-              }
-            }}
+            onClick={() => setConfirmResetOpen(true)}
             className="rounded-full border border-[#d9e4d7] bg-[#f3f7f2] px-4 py-2 text-xs font-bold text-[#123524] hover:bg-[#e5eee3] cursor-pointer"
           >
             Restaurar demo
@@ -686,6 +736,20 @@ export function ConfiguracoesView({
           </button>
         )}
       </section>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Restaurar dados de exemplo?"
+        description="Isso vai substituir os dados locais atuais pelos registros padrão de demonstração."
+        confirmLabel="Restaurar"
+        cancelLabel="Cancelar"
+        variant="danger"
+        onConfirm={() => {
+          setConfirmResetOpen(false)
+          onResetDemo?.()
+        }}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   )
 }

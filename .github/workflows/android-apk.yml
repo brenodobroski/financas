@@ -1,0 +1,132 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app (Vite)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "${VITE_SUPABASE_URL:-}" ] || [ -z "${VITE_SUPABASE_ANON_KEY:-}" ]; then
+            echo "::warning::Secrets do Supabase vazios. O APK sera compilado em modo demo local."
+          fi
+          npm run build
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Dar permissao de execucao ao gradlew
+        run: chmod +x android/gradlew
+
+      - name: Compilar e assinar APK
+        id: build_apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p output-apk
+
+          KEYSTORE_FILE="$RUNNER_TEMP/finance-app-release.jks"
+          ALIGNED_APK="$RUNNER_TEMP/finance-app-aligned.apk"
+          trap 'rm -f "$KEYSTORE_FILE" "$ALIGNED_APK"' EXIT
+
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 esta definido, mas faltam ANDROID_KEYSTORE_PASSWORD ou ANDROID_KEY_ALIAS."
+              exit 1
+            fi
+
+            echo "Gerando APK release assinado..."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+
+            cd android
+            ./gradlew assembleRelease --no-daemon
+            cd ..
+
+            UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+            RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+
+            if [ -f "$UNSIGNED_APK" ]; then
+              INPUT_APK="$UNSIGNED_APK"
+            elif [ -f "$RELEASE_APK" ]; then
+              INPUT_APK="$RELEASE_APK"
+            else
+              echo "::error::APK de release nao encontrado em android/app/build/outputs/apk/release/."
+              exit 1
+            fi
+
+            SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            echo "Usando build-tools em: $BUILD_TOOLS_DIR"
+
+            FINAL_APK="output-apk/finance-app-release.apk"
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$INPUT_APK" "$ALIGNED_APK"
+
+            export KS_PASS="$KEYSTORE_PASSWORD"
+            export K_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks "$KEYSTORE_FILE" \
+              --ks-pass env:KS_PASS \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:K_PASS \
+              --out "$FINAL_APK" \
+              "$ALIGNED_APK"
+
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$FINAL_APK"
+            echo "apk_path=$FINAL_APK" >> "$GITHUB_OUTPUT"
+            echo "apk_name=finance-app-release-apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 nao configurado. Compilando APK debug para teste inicial."
+            cd android
+            ./gradlew assembleDebug --no-daemon
+            cd ..
+
+            FINAL_APK="output-apk/finance-app-debug.apk"
+            cp "android/app/build/outputs/apk/debug/app-debug.apk" "$FINAL_APK"
+            echo "apk_path=$FINAL_APK" >> "$GITHUB_OUTPUT"
+            echo "apk_name=finance-app-debug-apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build_apk.outputs.apk_name }}
+          path: ${{ steps.build_apk.outputs.apk_path }}
+          retention-days: 30

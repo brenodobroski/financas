@@ -31,12 +31,18 @@ export function PendingModal({
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [adjustFuture, setAdjustFuture] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const backdropRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const isVisible = open && items.length > 0
 
-  // Evita rolagem da tela de trás ao arrastar sobre o fundo com blur no mobile (iOS Safari)
+  useEffect(() => {
+    if (!open) return
+    setActionError(null)
+  }, [open])
+
+  // Evita rolagem da tela de trás ao arrastar sobre o fundo com blur no mobile
   useEffect(() => {
     if (!isVisible) return
     const backdrop = backdropRef.current
@@ -61,6 +67,7 @@ export function PendingModal({
   const today = todayIso()
 
   function startPostpone(item: Lancamento) {
+    setActionError(null)
     setPostponingId(item.id)
     setCustomDate(addDaysIso(today, 1))
     setShowDatePicker(false)
@@ -69,11 +76,14 @@ export function PendingModal({
 
   async function applyPostpone(item: Lancamento, targetDate: string) {
     setBusyId(item.id)
+    setActionError(null)
     try {
       const canAdjust =
         item.eh_fixo && (item.frequencia === 'mensal' || item.frequencia === 'semanal')
       await onPostpone(item, targetDate, canAdjust ? adjustFuture : false)
       setPostponingId(null)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Erro ao adiar lançamento.')
     } finally {
       setBusyId(null)
     }
@@ -81,9 +91,12 @@ export function PendingModal({
 
   async function applyConfirm(item: Lancamento) {
     setBusyId(item.id)
+    setActionError(null)
     try {
       await onConfirm(item)
       if (postponingId === item.id) setPostponingId(null)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Erro ao confirmar lançamento.')
     } finally {
       setBusyId(null)
     }
@@ -96,7 +109,7 @@ export function PendingModal({
     >
       <div
         ref={dialogRef}
-        className="animate-scale-in flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-[28px] bg-[#f3f7f2] shadow-2xl sm:rounded-[28px]"
+        className="animate-scale-in flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-[#f3f7f2] shadow-2xl sm:rounded-[28px]"
       >
         <div className="flex items-center justify-between px-5 pt-5 pb-3">
           <div className="flex items-center gap-3">
@@ -120,7 +133,13 @@ export function PendingModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto overscroll-contain px-5 pb-6 space-y-3">
+        <div className="overflow-y-auto overscroll-contain px-5 pb-safe-modal space-y-3">
+          {actionError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+              {actionError}
+            </div>
+          )}
+
           {items.map((item) => {
             const isEntrada = item.tipo === 'entrada'
             const isPostponing = postponingId === item.id
@@ -181,7 +200,7 @@ export function PendingModal({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => applyConfirm(item)}
+                      onClick={() => void applyConfirm(item)}
                       className="flex items-center justify-center gap-1.5 rounded-full bg-[#123524] px-3 py-2.5 text-xs font-bold text-[#d4f97a] transition hover:bg-[#194731] disabled:opacity-60 cursor-pointer"
                     >
                       <CheckCircle2 className="h-4 w-4" />
@@ -217,24 +236,24 @@ export function PendingModal({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => applyPostpone(item, addDaysIso(today, 1))}
-                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] cursor-pointer"
+                        onClick={() => void applyPostpone(item, addDaysIso(today, 1))}
+                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] disabled:opacity-60 cursor-pointer"
                       >
                         Amanhã
                       </button>
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => applyPostpone(item, addDaysIso(today, 3))}
-                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] cursor-pointer"
+                        onClick={() => void applyPostpone(item, addDaysIso(today, 3))}
+                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] disabled:opacity-60 cursor-pointer"
                       >
                         Em 3 dias
                       </button>
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => applyPostpone(item, addDaysIso(today, 7))}
-                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] cursor-pointer"
+                        onClick={() => void applyPostpone(item, addDaysIso(today, 7))}
+                        className="rounded-full border border-[#e0e8df] bg-white px-3 py-2 text-xs font-semibold text-[#123524] hover:bg-[#e9f7c9] disabled:opacity-60 cursor-pointer"
                       >
                         Em 7 dias
                       </button>
@@ -263,8 +282,8 @@ export function PendingModal({
                         <button
                           type="button"
                           disabled={isBusy || !customDate}
-                          onClick={() => applyPostpone(item, customDate)}
-                          className="rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] cursor-pointer"
+                          onClick={() => void applyPostpone(item, customDate)}
+                          className="rounded-full bg-[#123524] px-4 py-2 text-xs font-bold text-[#d4f97a] hover:bg-[#194731] disabled:opacity-60 cursor-pointer"
                         >
                           Adiar
                         </button>

@@ -1,5 +1,10 @@
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import { Categoria, Conta, Lancamento, Tag } from '../types/finance'
 import { todayIso } from './dates'
+import { isNativeAndroid } from './native'
+
+export type ExportResult = 'downloaded' | 'shared' | 'canceled'
 
 function downloadBlob(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType })
@@ -13,21 +18,58 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url)
 }
 
-export function exportBackupJson(data: {
+function isShareCanceled(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /cancel/i.test(msg)
+}
+
+async function saveAndExport(
+  content: string,
+  filename: string,
+  mimeType: string,
+  title: string,
+): Promise<ExportResult> {
+  if (isNativeAndroid()) {
+    const result = await Filesystem.writeFile({
+      path: filename,
+      data: content,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+    })
+
+    try {
+      await Share.share({
+        title,
+        url: result.uri,
+        dialogTitle: title,
+      })
+      return 'shared'
+    } catch (err) {
+      if (isShareCanceled(err)) return 'canceled'
+      throw err
+    }
+  }
+
+  downloadBlob(content, filename, mimeType)
+  return 'downloaded'
+}
+
+export async function exportBackupJson(data: {
   contas: Conta[]
   categorias: Categoria[]
   tags: Tag[]
   lancamentos: Lancamento[]
-}) {
+}): Promise<ExportResult> {
   const payload = {
     exportado_em: new Date().toISOString(),
     versao: 1,
     ...data,
   }
-  downloadBlob(
+  return saveAndExport(
     JSON.stringify(payload, null, 2),
     `financas-backup-${todayIso()}.json`,
     'application/json;charset=utf-8',
+    'Exportar backup JSON',
   )
 }
 
@@ -39,12 +81,12 @@ function csvEscape(value: string | number | boolean | null | undefined): string 
   return str
 }
 
-export function exportLancamentosCsv(
+export async function exportLancamentosCsv(
   lancamentos: Lancamento[],
   contas: Conta[],
   categorias: Categoria[],
   tags: Tag[],
-) {
+): Promise<ExportResult> {
   const contaMap = new Map(contas.map((c) => [c.id, c.nome]))
   const catMap = new Map(categorias.map((c) => [c.id, c.nome]))
   const tagMap = new Map(tags.map((t) => [t.id, t.nome]))
@@ -78,5 +120,10 @@ export function exportLancamentosCsv(
   ])
 
   const csv = '\uFEFF' + [header, ...rows].map((row) => row.map(csvEscape).join(';')).join('\n')
-  downloadBlob(csv, `financas-lancamentos-${todayIso()}.csv`, 'text/csv;charset=utf-8')
+  return saveAndExport(
+    csv,
+    `financas-lancamentos-${todayIso()}.csv`,
+    'text/csv;charset=utf-8',
+    'Exportar lançamentos CSV',
+  )
 }

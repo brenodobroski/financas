@@ -10,6 +10,7 @@ import {
   Settings,
   Wallet,
 } from 'lucide-react'
+import { setStatusBarAppearance } from '../utils/native'
 
 export type TabKey = 'inicio' | 'lancamentos' | 'analytics' | 'configuracoes'
 
@@ -68,6 +69,10 @@ export function Layout({
     setLocalQuery(globalSearch)
   }, [globalSearch])
 
+  useEffect(() => {
+    void setStatusBarAppearance(activeTab === 'inicio' ? 'dark-bg' : 'light-bg')
+  }, [activeTab])
+
   // ⌘K / Ctrl+K shortcut to focus desktop search
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -87,7 +92,7 @@ export function Layout({
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8f6] text-[#111f17] md:flex">
+    <div className="min-h-dvh bg-[#f6f8f6] text-[#111f17] md:flex">
       {/* Desktop Sidebar — clean white Ramtabs-inspired style */}
       <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-[#e6ece6] z-30">
         {/* Brand */}
@@ -152,7 +157,15 @@ export function Layout({
       </aside>
 
       {/* Main content */}
-      <div className="flex-1 md:pl-60 flex flex-col min-h-screen">
+      <div className="flex-1 md:pl-60 flex flex-col min-h-dvh">
+        {/* Mobile safe-area top strip (prevents overlap on Android edge-to-edge) */}
+        <div
+          aria-hidden="true"
+          className={`md:hidden sticky top-0 z-40 h-[env(safe-area-inset-top)] w-full shrink-0 transition-colors duration-200 ${
+            activeTab === 'inicio' ? 'bg-[#0e2d1e]' : 'bg-[#f6f8f6]'
+          }`}
+        />
+
         {/* Desktop Top Bar */}
         <header className="hidden md:flex sticky top-0 z-20 items-center justify-between gap-4 border-b border-[#e6ece6] bg-white/95 backdrop-blur px-7 py-3.5">
           <h2 className="text-sm font-bold text-[#102418] shrink-0">
@@ -213,7 +226,7 @@ export function Layout({
 
         <main
           key={activeTab}
-          className="mx-auto w-full max-w-[1320px] flex-1 pb-28 md:px-7 md:py-6 md:pb-10 animate-fade-in-up"
+          className="mx-auto w-full max-w-[1320px] flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-7 md:py-6 md:pb-10 animate-fade-in-up"
         >
           {children}
         </main>

@@ -27,6 +27,7 @@ import {
 } from './data/repository'
 import { isSupabaseConfigured, supabase } from './data/supabase'
 import { Categoria, Conta, Lancamento, LancamentoInput, Tag, TipoLancamento } from './types/finance'
+import { configureNativeStatusBar, setupNativeListeners, type WidgetAction } from './utils/native'
 import { todayIso } from './utils/dates'
 
 const DEMO_USER_ID = 'local-demo-user'
@@ -110,6 +111,55 @@ export function App() {
       setPendingModalOpen(true)
     }
   }, [loading, pendingDueItems.length])
+
+  // Keep latest modal/tab state available to native Android listeners
+  const navStateRef = useRef({
+    modalOpen,
+    pendingModalOpen: pendingModalOpen && pendingDueItems.length > 0,
+    activeTab,
+  })
+  navStateRef.current = {
+    modalOpen,
+    pendingModalOpen: pendingModalOpen && pendingDueItems.length > 0,
+    activeTab,
+  }
+
+  // Native Android status bar, back button and widget deep links
+  useEffect(() => {
+    void configureNativeStatusBar()
+
+    return setupNativeListeners({
+      onBackButton: () => {
+        const state = navStateRef.current
+        if (state.modalOpen) {
+          setModalOpen(false)
+          setEditing(null)
+          return true
+        }
+        if (state.pendingModalOpen) {
+          setPendingModalOpen(false)
+          return true
+        }
+        if (state.activeTab !== 'inicio') {
+          setActiveTab('inicio')
+          return true
+        }
+        return false
+      },
+      onWidgetAction: (action: WidgetAction) => {
+        if (action.type === 'novo') {
+          setPendingModalOpen(false)
+          setEditing(null)
+          setInitialTipo(action.tipo)
+          setModalOpen(true)
+        } else if (action.type === 'pendencias') {
+          setModalOpen(false)
+          setEditing(null)
+          setPendingModalOpen(true)
+        }
+      },
+    })
+  }, [])
 
   // Lock background page scroll while any modal is open
   const isAnyModalOpen =
