@@ -1,3 +1,5 @@
+package com.brenodobroski.financas;
+
 import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
